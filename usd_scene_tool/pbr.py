@@ -14,9 +14,11 @@ def _value(inp, default):
     if not inp:
         return default
     if inp.HasConnectedSource():
-        raise ValueError("此参数不支持连接：" + str(inp.GetFullName()))
+        raise ValueError(
+            "Connections are not supported for this parameter: " + str(inp.GetFullName())
+        )
     if inp.GetAttr().ValueMightBeTimeVarying():
-        raise ValueError("PBR 首版不支持动画参数：" + str(inp.GetFullName()))
+        raise ValueError("Animated PBR parameters are not supported: " + str(inp.GetFullName()))
     value = inp.Get()
     return default if value is None else value
 
@@ -24,7 +26,7 @@ def _value(inp, default):
 def _numbers(value, count):
     result = [float(v) for v in value]
     if len(result) != count or not all(math.isfinite(v) for v in result):
-        raise ValueError("材质参数必须为有限数值。")
+        raise ValueError("Material parameters must be finite numbers.")
     return result
 
 
@@ -33,22 +35,26 @@ def _texture(inp, usage):
 
     source, output, kind = inp.GetConnectedSource()
     if str(kind) != "Output":
-        raise ValueError("贴图必须连接到 Shader 输出。")
+        raise ValueError("Textures must connect to a shader output.")
     shader = UsdShade.Shader(source.GetPrim())
     if not shader or shader.GetIdAttr().Get() != "UsdUVTexture":
-        raise ValueError("只支持直接连接的 UsdUVTexture：" + str(inp.GetFullName()))
+        raise ValueError(
+            "Only directly connected UsdUVTexture shaders are supported: " + str(inp.GetFullName())
+        )
     channel = str(output)
     if channel not in (("rgb",) if usage in ("diffuseColor", "normal") else ("r", "g", "b", "a")):
-        raise ValueError("贴图输出通道不匹配：{} → {}".format(channel, usage))
+        raise ValueError("Texture output channel mismatch: {} -> {}".format(channel, usage))
     allowed = {"file", "st", "sourceColorSpace", "wrapS", "wrapT", "scale", "bias", "fallback"}
     for item in shader.GetInputs():
         if str(item.GetBaseName()) not in allowed:
-            raise ValueError("不支持的纹理参数：" + str(item.GetFullName()))
+            raise ValueError("Unsupported texture parameter: " + str(item.GetFullName()))
         if item.GetAttr().ValueMightBeTimeVarying():
-            raise ValueError("不支持动画纹理。")
+            raise ValueError("Animated textures are not supported.")
     asset = _value(shader.GetInput("file"), None)
     if asset is None or not asset.path or "<UDIM>" in asset.path or "%" in asset.path:
-        raise ValueError("首版需要单张静态贴图，不支持 UDIM／序列。")
+        raise ValueError(
+            "A single static texture is required. UDIMs and image sequences are not supported."
+        )
     filename = asset.resolvedPath
     if not filename:
         stack = shader.GetInput("file").GetAttr().GetPropertyStack(Usd.TimeCode.Default())
@@ -60,10 +66,12 @@ def _texture(inp, usage):
         ".jpg",
         ".jpeg",
     ):
-        raise ValueError("独立标量通道拆分目前需要 PNG／JPEG 数据图：" + str(filename))
+        raise ValueError(
+            "Extracting scalar channels currently requires PNG/JPEG data textures: " + str(filename)
+        )
     st = shader.GetInput("st")
     if not st or not st.HasConnectedSource():
-        raise ValueError("贴图需要连接 st UV Reader。")
+        raise ValueError("The texture must connect to an st UV reader.")
     reader, reader_output, reader_kind = st.GetConnectedSource()
     reader = UsdShade.Shader(reader.GetPrim())
     if (
@@ -73,24 +81,33 @@ def _texture(inp, usage):
         or str(reader_kind) != "Output"
         or str(_value(reader.GetInput("varname"), "st")) != "st"
     ):
-        raise ValueError("首版仅支持直接读取 st UV；不支持 UV 变换或其他 UV 集。")
+        raise ValueError(
+            "Only direct st UV reads are supported. UV transforms and other UV sets are not supported."
+        )
     color_space = str(_value(shader.GetInput("sourceColorSpace"), "auto"))
     if color_space not in ("auto", "sRGB", "raw"):
-        raise ValueError("不支持的贴图颜色空间：" + color_space)
+        raise ValueError("Unsupported texture color space: " + color_space)
     if usage != "diffuseColor" and color_space == "sRGB":
-        raise ValueError("Roughness／Metallic／Normal 贴图必须使用 raw 或 auto 数据颜色空间。")
+        raise ValueError(
+            "Roughness, Metallic and Normal textures must use the raw or auto data color space."
+        )
     scale = _numbers(_value(shader.GetInput("scale"), (1, 1, 1, 1)), 4)
     bias = _numbers(_value(shader.GetInput("bias"), (0, 0, 0, 0)), 4)
     fallback = _numbers(_value(shader.GetInput("fallback"), (0, 0, 0, 1)), 4)
     wraps = [str(_value(shader.GetInput(k), "useMetadata")) for k in ("wrapS", "wrapT")]
     warnings = []
     if any(w not in ("repeat", "useMetadata") for w in wraps):
-        raise ValueError("PBR 首版只支持 repeat 纹理边界；clamp／black／mirror 需先在源端处理。")
+        raise ValueError(
+            "Only repeat wrapping is supported. Resolve clamp, black or mirror wrapping in the source application first."
+        )
     if "useMetadata" in wraps:
-        warnings.append("纹理 useMetadata 边界按 repeat 处理：" + str(shader.GetPath()))
+        warnings.append(
+            "Texture useMetadata wrapping is treated as repeat: " + str(shader.GetPath())
+        )
     if color_space == "auto":
         warnings.append(
-            "auto 颜色空间按用途解释：颜色 sRGB，参数／法线 Raw：" + str(shader.GetPath())
+            "Auto color space is interpreted by usage: sRGB for color, Raw for parameters/normals: "
+            + str(shader.GetPath())
         )
     flip = False
     if usage == "normal":
@@ -102,7 +119,7 @@ def _texture(inp, usage):
             flip = True
         else:
             raise ValueError(
-                "法线贴图需在 USD 中使用 scale=(2,2,2,1)、bias=(-1,-1,-1,0) 解码；也支持绿色翻转解码。"
+                "USD normal textures require scale=(2,2,2,1) and bias=(-1,-1,-1,0) decoding. Green-channel-flipped decoding is also supported."
             )
         scale = [1, 1, 1, 1]
         bias = [0, 0, 0, 0]
@@ -131,7 +148,7 @@ def inspect(stage, bound_materials):
             material = UsdShade.Material(stage.GetPrimAtPath(path))
             shader, _, _ = material.ComputeSurfaceSource()
             if not shader or shader.GetIdAttr().Get() != "UsdPreviewSurface":
-                raise ValueError("需要通用 UsdPreviewSurface 材质输出。")
+                raise ValueError("A universal UsdPreviewSurface output is required.")
             plan = {"path": path, "name": material.GetPrim().GetName(), "inputs": {}}
             neutral = {
                 "useSpecularWorkflow": 0,
@@ -145,15 +162,15 @@ def inspect(stage, bound_materials):
             for inp in shader.GetInputs():
                 name = str(inp.GetBaseName())
                 if name not in allowed:
-                    raise ValueError("PBR 首版不支持输入：" + name)
+                    raise ValueError("Unsupported PBR input: " + name)
                 if inp.GetAttr().ValueMightBeTimeVarying():
-                    raise ValueError("不支持动画材质输入：" + name)
+                    raise ValueError("Animated material inputs are not supported: " + name)
                 if name in neutral:
                     value = _value(inp, neutral[name])
                     value = list(value) if name == "emissiveColor" else value
                     default = list(neutral[name]) if name == "emissiveColor" else neutral[name]
                     if value != default:
-                        raise ValueError("尚未支持的非默认输入：" + name)
+                        raise ValueError("Unsupported non-default input: " + name)
             for name, default in (
                 ("diffuseColor", (0.18, 0.18, 0.18)),
                 ("roughness", 0.5),
@@ -164,7 +181,7 @@ def inspect(stage, bound_materials):
                 inp = shader.GetInput(name)
                 if inp and inp.HasConnectedSource():
                     if name == "ior":
-                        raise ValueError("不支持 IOR 贴图。")
+                        raise ValueError("IOR textures are not supported.")
                     data = _texture(inp, name)
                     warnings.extend(data["warnings"])
                     plan["inputs"][name] = {"texture": data}
@@ -173,7 +190,7 @@ def inspect(stage, bound_materials):
                     if name in ("diffuseColor", "normal"):
                         value = _numbers(value, 3)
                         if name == "normal" and value != [0, 0, 1]:
-                            raise ValueError("尚不支持非默认常量法线。")
+                            raise ValueError("Non-default constant normals are not supported.")
                     else:
                         value = float(value)
                         if (
@@ -181,11 +198,13 @@ def inspect(stage, bound_materials):
                             or (name == "ior" and not 1 <= value <= 3)
                             or (name != "ior" and not 0 <= value <= 1)
                         ):
-                            raise ValueError("材质参数范围无效：" + name)
+                            raise ValueError(
+                                "Material parameter is outside the supported range: " + name
+                            )
                     plan["inputs"][name] = {"value": value}
             plans.append(plan)
         except (ValueError, TypeError, RuntimeError) as error:
-            issues.append(path + "：" + str(error))
+            issues.append(path + ": " + str(error))
     bindings = []
     for prim in Usd.PrimRange.Stage(stage, Usd.TraverseInstanceProxies()):
         if not prim.IsA(UsdGeom.Mesh):
@@ -210,9 +229,13 @@ def inspect(stage, bound_materials):
                 or occupied.intersection(indices)
                 or any(i < 0 or i >= binding["face_count"] for i in indices)
             ):
-                issues.append(str(subset.GetPath()) + "：无效或重叠的面材质子集。")
+                issues.append(
+                    str(subset.GetPath()) + ": Invalid or overlapping face material subsets."
+                )
             if subset.GetIndicesAttr().ValueMightBeTimeVarying():
-                issues.append(str(subset.GetPath()) + "：不支持动画面材质子集。")
+                issues.append(
+                    str(subset.GetPath()) + ": Animated face material subsets are not supported."
+                )
             occupied.update(indices)
             path = str(mat.GetPath()) if mat else None
             binding["subsets"].append({"material": path, "faces": indices})
@@ -221,7 +244,7 @@ def inspect(stage, bound_materials):
             p["path"] in used and any("texture" in v for v in p["inputs"].values()) for p in plans
         )
         if textured and not UsdGeom.PrimvarsAPI(prim).GetPrimvar("st").HasValue():
-            issues.append(str(prim.GetPath()) + "：贴图材质缺少 st UV。")
+            issues.append(str(prim.GetPath()) + ": Textured material requires st UVs.")
         bindings.append(binding)
     return plans, bindings, list(dict.fromkeys(issues)), list(dict.fromkeys(warnings))
 
@@ -235,7 +258,7 @@ def apply_overrides(report, overrides):
     if overrides is None:
         return plans
     if not isinstance(overrides, dict):
-        raise ToolError("手动贴图设置必须按材质记录。")
+        raise ToolError("Manual texture overrides must be recorded per material.")
     if not overrides:
         return plans
     unbound = any(
@@ -248,7 +271,9 @@ def apply_overrides(report, overrides):
         if not isinstance(channels, dict) or any(
             k not in ("diffuseColor", "roughness", "metallic", "normal") for k in channels
         ):
-            raise ToolError("手动贴图只支持 Base Color、Metallic、Roughness、Normal。")
+            raise ToolError(
+                "Manual textures support Base Color, Metallic, Roughness and Normal only."
+            )
         key = None if target == "__unbound__" else target
         if key is None and unbound:
             plan = {
@@ -265,22 +290,25 @@ def apply_overrides(report, overrides):
             plans.append(plan)
             by_path[None] = plan
         if key not in by_path:
-            raise ToolError("找不到手动贴图对应的材质，请重新选择 USD：" + str(target))
+            raise ToolError(
+                "The material targeted by a texture override was not found. Select the USD again: "
+                + str(target)
+            )
         for usage, filename in channels.items():
             if not isinstance(filename, str) or not filename.strip():
-                raise ToolError("请选择有效的手动贴图路径。")
+                raise ToolError("Select a valid manual texture path.")
             path = Path(filename).expanduser()
             if not path.is_absolute():
                 path = Path(report["path"]).parent / path
             path = path.resolve()
             if not path.is_file():
-                raise ToolError("找不到 " + usage + " 贴图：" + str(path))
+                raise ToolError("Missing " + usage + " texture: " + str(path))
             if path.suffix.lower() not in (".png", ".jpg", ".jpeg"):
-                raise ToolError("简易手动贴图当前支持 PNG／JPEG。")
+                raise ToolError("Manual textures currently support PNG/JPEG.")
             from PySide2.QtGui import QImage
 
             if QImage(str(path)).isNull():
-                raise ToolError("无法读取 " + usage + " 贴图：" + str(path))
+                raise ToolError("Could not read " + usage + " texture: " + str(path))
             by_path[key]["inputs"][usage] = {
                 "texture": {
                     "path": path.as_posix(),
@@ -305,7 +333,9 @@ def apply_overrides(report, overrides):
                     .GetPrimvar("st")
                     .HasValue()
                 ):
-                    raise ToolError("手动贴图对应模型缺少 st UV：" + binding["prim"])
+                    raise ToolError(
+                        "Geometry targeted by manual textures requires st UVs: " + binding["prim"]
+                    )
     return plans
 
 
@@ -315,7 +345,7 @@ def materialize(report, root, namespace, flip_normal_y=False, plans=None, target
     from .core import ToolError, _maya_path
 
     if target not in ("standardSurface", "phong"):
-        raise ToolError("未知目标材质：" + str(target))
+        raise ToolError("Unknown target material: " + str(target))
     root = cmds.ls(root, long=True)[0]
     groups = {}
     materials = []
@@ -496,7 +526,9 @@ def materialize(report, root, namespace, flip_normal_y=False, plans=None, target
             or []
         )
         if len(shapes) != 1:
-            raise ToolError("无法唯一匹配 USD 网格以分配材质：" + binding["prim"])
+            raise ToolError(
+                "Could not uniquely match the USD mesh for material assignment: " + binding["prim"]
+            )
         shape = shapes[0]
         cmds.sets(shape, edit=True, forceElement=groups[binding["material"]])
         expected = [groups[binding["material"]]] * binding["face_count"]
@@ -517,7 +549,7 @@ def materialize(report, root, namespace, flip_normal_y=False, plans=None, target
         if len(indices) != len(expected) or any(
             i < 0 or names[i].lstrip(":") != expected[f].lstrip(":") for f, i in enumerate(indices)
         ):
-            raise ToolError("PBR 面材质分配校验失败：" + binding["prim"])
+            raise ToolError("PBR face material assignment validation failed: " + binding["prim"])
     # Evaluate newly-created file nodes once. In Maya 2023 an immediate VP2
     # frame can otherwise see an uninitialized scalar texture as fully metallic.
     for item in textures:
@@ -526,6 +558,8 @@ def materialize(report, root, namespace, flip_normal_y=False, plans=None, target
                 cmds.colorAtPoint(item["node"], output="RGB", u=0.5, v=0.5)
             except RuntimeError as error:
                 report["warnings"].append(
-                    "贴图预读未完成，请检查视口和文件格式：{}；{}".format(item["path"], error)
+                    "Texture preloading did not complete. Check the viewport and image format: {}; {}".format(
+                        item["path"], error
+                    )
                 )
     return materials, textures

@@ -8,7 +8,7 @@ def _camera_node(record):
 
     nodes = cmds.ls(record.get("uuid", ""), long=True, type="camera") or []
     if len(nodes) != 1:
-        raise ToolError("摄影机已撤销、删除或发生变化，请重新载入。")
+        raise ToolError("The camera was undone, deleted or changed. Import it again.")
     return nodes[0]
 
 
@@ -42,7 +42,7 @@ def materialize(report, root, namespace, mode):
                     transform = candidates[0]
             shapes = cmds.listRelatives(transform, shapes=True, type="camera", fullPath=True) or []
             if len(shapes) != 1:
-                raise ToolError("原生导入遗漏或重命名摄影机：" + item["prim"])
+                raise ToolError("The native importer omitted or renamed a camera: " + item["prim"])
             shape = shapes[0]
         else:
             if group is None:
@@ -82,7 +82,7 @@ def materialize(report, root, namespace, mode):
                 "horizontalFilmOffset",
                 "verticalFilmOffset",
             ) and abs(cmds.getAttr(shape + "." + name) - value) > max(1e-6, abs(value) * 1e-6):
-                raise ToolError("摄影机参数超出 Maya 可表示范围：" + name)
+                raise ToolError("Camera parameters exceed Maya's supported range: " + name)
         cmds.addAttr(transform, longName="usdCameraPrim", dataType="string")
         cmds.setAttr(transform + ".usdCameraPrim", item["prim"], type="string")
         record = dict(
@@ -118,7 +118,7 @@ def view_camera(record):
             if cmds.getPanel(typeOf=p) == "modelPanel"
         ]
         if not panels:
-            raise ToolError("请先打开一个 Maya 模型视口。")
+            raise ToolError("Open a Maya model viewport first.")
         panel = panels[0]
     cmds.lookThru(panel, shape)
     return panel
@@ -134,7 +134,9 @@ def match_frame(record):
         for name in ("width", "height", "pixelAspect", "deviceAspectRatio", "lockDeviceAspectRatio")
     ]
     if any(not cmds.getAttr(plug, settable=True) for plug in plugs):
-        raise ToolError("当前输出设置存在锁定或连接，未应用画幅。")
+        raise ToolError(
+            "Render settings are locked or connected. The output frame was not changed."
+        )
     before = {plug: cmds.getAttr(plug) for plug in plugs}
     cmds.undoInfo(openChunk=True, chunkName="USD Match Camera Frame")
     try:

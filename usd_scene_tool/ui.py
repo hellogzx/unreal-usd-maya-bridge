@@ -11,10 +11,10 @@ from . import __version__, core
 _WINDOW = None
 BASE = Path(__file__).resolve().parents[1]
 SAMPLES = [
-    ("纯色与绑定", "01_material_binding.usda"),
-    ("棋盘贴图", "02_texture_binding.usda"),
-    ("分层覆盖", "03_roughness_override.usda"),
-    ("PBR 独立贴图", "05_pbr_separate_textures.usda"),
+    ("Color and Bindings", "01_material_binding.usda"),
+    ("Checker Texture", "02_texture_binding.usda"),
+    ("Layer Overrides", "03_roughness_override.usda"),
+    ("Separate PBR Maps", "05_pbr_separate_textures.usda"),
 ]
 
 
@@ -22,18 +22,18 @@ class Window(QtWidgets.QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("USDSceneMaterialTool")
-        self.setWindowTitle("USD 场景与材质工具 · " + __version__)
+        self.setWindowTitle("USD Scene and Material Tool | " + __version__)
         self.setWindowFlags(self.windowFlags() ^ QtCore.Qt.WindowContextHelpButtonHint)
         self.resize(960, 900)
         self.setMinimumSize(760, 700)
-        self.setFont(QtGui.QFont("Microsoft YaHei UI", 10))
+        self.setFont(QtGui.QFont("Segoe UI", 10))
         # Maya's application stylesheet otherwise overrides some font metrics
         # and form-layout sizing. Keep this dialog's controls consistent.
         self.setStyleSheet(
             """
             QLabel, QLineEdit, QPushButton, QGroupBox, QRadioButton, QCheckBox,
             QTabBar::tab, QHeaderView::section, QPlainTextEdit, QTableWidget {
-                font-family: 'Microsoft YaHei UI'; font-size: 13px;
+                font-family: 'Segoe UI'; font-size: 13px;
             }
             QLabel, QGroupBox, QRadioButton, QCheckBox { color: #e4eaee; }
             QLineEdit, QPlainTextEdit, QTableWidget { background: #1d242b; color: #e4eaee; selection-background-color: #227e73; }
@@ -66,59 +66,69 @@ class Window(QtWidgets.QDialog):
         layout.setContentsMargins(20, 18, 20, 16)
         layout.setSpacing(12)
 
-        title = QtWidgets.QLabel("USD 场景与材质")
+        title = QtWidgets.QLabel("USD Scenes and Materials")
         title.setStyleSheet("font-size: 22px; font-weight: 600; color: #7cddce;")
         layout.addWidget(title)
-        self.env_label = QtWidgets.QLabel("Maya 2023 · 检查或载入时自动加载 Maya USD")
+        self.env_label = QtWidgets.QLabel(
+            "Maya 2023 / 2024 | Maya USD loads automatically when checking or importing"
+        )
         self.env_label.setStyleSheet("color: #b9c2c9;")
         layout.addWidget(self.env_label)
 
         file_row = QtWidgets.QHBoxLayout()
         self.path = QtWidgets.QLineEdit()
         self.path.setObjectName("usdFilePath")
-        self.path.setPlaceholderText("选择 .usd / .usda / .usdc 场景文件")
+        self.path.setPlaceholderText("Select a .usd / .usda / .usdc scene file")
         self.path.setMinimumHeight(34)
-        self.browse_button = QtWidgets.QPushButton("浏览…")
+        self.browse_button = QtWidgets.QPushButton("Browse...")
         self.browse_button.clicked.connect(self.browse)
         file_row.addWidget(self.path, 1)
         file_row.addWidget(self.browse_button)
         layout.addLayout(file_row)
         self.path.textChanged.connect(self.path_changed)
 
-        mode_box = QtWidgets.QGroupBox("载入方式")
+        mode_box = QtWidgets.QGroupBox("Import Mode")
         modes = QtWidgets.QVBoxLayout(mode_box)
-        self.phong = QtWidgets.QRadioButton("转成 Maya 模型／摄影机 + Phong　·　可编辑原生节点")
+        self.phong = QtWidgets.QRadioButton(
+            "Maya Geometry / Cameras + Phong | Editable native nodes"
+        )
         self.phong.setObjectName("phongMode")
         self.pbr = QtWidgets.QRadioButton(
-            "转成 Maya 模型／摄影机 + Standard Surface（PBR）· 自动拆分独立通道贴图"
+            "Maya Geometry / Cameras + Standard Surface (PBR) | Extract separate channel maps"
         )
         self.pbr.setObjectName("pbrMode")
-        self.stage = QtWidgets.QRadioButton("保留 USD Stage　·　附加可切换的静态摄影机副本")
+        self.stage = QtWidgets.QRadioButton(
+            "Keep USD Stage | Add native static camera copies for viewport switching"
+        )
         self.stage.setObjectName("stageMode")
         self.phong.setChecked(True)
         modes.addWidget(self.phong)
         modes.addWidget(self.pbr)
         modes.addWidget(self.stage)
-        self.flip_normal_y = QtWidgets.QCheckBox("PBR 法线翻转绿色通道（DirectX 贴图需要时开启）")
+        self.flip_normal_y = QtWidgets.QCheckBox(
+            "Flip PBR Normal Green Channel (for DirectX maps when needed)"
+        )
         self.flip_normal_y.setObjectName("flipNormalY")
         self.flip_normal_y.setToolTip(
-            "在 USD 已记录的法线解码基础上额外翻转 Y。仅影响本次 PBR 导入。"
+            "Apply an additional Y flip after the normal decoding recorded in USD. Affects this PBR import only."
         )
         modes.addWidget(self.flip_normal_y)
         for radio in (self.phong, self.pbr, self.stage):
             radio.toggled.connect(self.mode_changed)
-        self.allow_missing = QtWidgets.QCheckBox("允许缺失贴图／资产（可能显示占位外观）")
+        self.allow_missing = QtWidgets.QCheckBox(
+            "Allow missing textures/assets (appearance may use placeholders)"
+        )
         self.allow_missing.setObjectName("allowMissingTextures")
         modes.addWidget(self.allow_missing)
         texture_row = QtWidgets.QHBoxLayout()
-        texture_row.addWidget(QtWidgets.QLabel("独立贴图目录："))
+        texture_row.addWidget(QtWidgets.QLabel("Texture Folder:"))
         self.texture_directory = QtWidgets.QLineEdit()
         self.texture_directory.setObjectName("textureOutputDirectory")
-        self.texture_directory.setPlaceholderText("留空：USD 同级 Maya_PBR_Textures 文件夹")
+        self.texture_directory.setPlaceholderText("Blank: Maya_PBR_Textures beside the USD")
         self.texture_directory.setToolTip(
-            "Roughness、Metallic 写为不同灰度 PNG；Normal 保持独立 RGB 图片。撤销不删除生成文件。"
+            "Roughness and Metallic become separate grayscale PNGs. Normal stays RGB. Undo retains generated files."
         )
-        self.texture_directory_button = QtWidgets.QPushButton("选择目录…")
+        self.texture_directory_button = QtWidgets.QPushButton("Browse Folder...")
         self.texture_directory_button.clicked.connect(self.browse_texture_directory)
         texture_row.addWidget(self.texture_directory, 1)
         texture_row.addWidget(self.texture_directory_button)
@@ -126,10 +136,10 @@ class Window(QtWidgets.QDialog):
         layout.addWidget(mode_box)
 
         action_row = QtWidgets.QHBoxLayout()
-        self.check_button = QtWidgets.QPushButton("检查文件")
+        self.check_button = QtWidgets.QPushButton("Check File")
         self.check_button.setObjectName("inspectButton")
         self.check_button.clicked.connect(self.check)
-        self.load_button = QtWidgets.QPushButton("载入当前场景")
+        self.load_button = QtWidgets.QPushButton("Import into Current Scene")
         self.load_button.setObjectName("loadButton")
         self.load_button.setMinimumHeight(38)
         self.load_button.setStyleSheet(
@@ -139,7 +149,7 @@ class Window(QtWidgets.QDialog):
         action_row.addWidget(self.check_button)
         action_row.addWidget(self.load_button, 1)
         layout.addLayout(action_row)
-        self.status = QtWidgets.QLabel("就绪 · 首版支持厘米、Y-up 的 USD 与 Maya 场景")
+        self.status = QtWidgets.QLabel("Ready | USD and Maya scenes must use centimeters and Y-up")
         self.status.setWordWrap(True)
         self.status.setObjectName("statusLabel")
         layout.addWidget(self.status)
@@ -152,11 +162,11 @@ class Window(QtWidgets.QDialog):
         form.setLabelAlignment(QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter)
         self.summary_labels = {}
         for key, label in [
-            ("units", "单位 / 轴向"),
-            ("meshes", "模型 / 实例"),
-            ("materials", "材质 / 面子集"),
-            ("layers", "依赖层 / 缺失资产"),
-            ("loaded", "最近载入"),
+            ("units", "Units / Up Axis"),
+            ("meshes", "Meshes / Instances"),
+            ("materials", "Materials / Face Subsets"),
+            ("layers", "Layers / Missing Assets"),
+            ("loaded", "Last Import"),
         ]:
             value = QtWidgets.QLabel("—")
             value.setWordWrap(True)
@@ -164,11 +174,11 @@ class Window(QtWidgets.QDialog):
             value.setMinimumHeight(24)
             value.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
             self.summary_labels[key] = value
-            form.addRow(label + "：", value)
-        self.tabs.addTab(overview, "文件概览")
+            form.addRow(label + ": ", value)
+        self.tabs.addTab(overview, "Overview")
         self.materials = QtWidgets.QTableWidget(0, 5)
         self.materials.setHorizontalHeaderLabels(
-            ["USD 材质路径", "Shader 类型", "roughness", "Phong 检查", "PBR 检查"]
+            ["USD Material Path", "Shader Type", "roughness", "Phong Check", "PBR Check"]
         )
         self.materials.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.materials.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
@@ -178,19 +188,29 @@ class Window(QtWidgets.QDialog):
         self.materials.setColumnWidth(3, 100)
         self.materials.setColumnWidth(4, 100)
         self.materials.verticalHeader().hide()
-        self.tabs.addTab(self.materials, "USD 材质")
+        self.tabs.addTab(self.materials, "USD Materials")
         self.source = QtWidgets.QPlainTextEdit()
         self.source.setObjectName("ueSourceReport")
         self.source.setReadOnly(True)
-        self.source.setPlaceholderText("选择 UE 导出包中的 scene.usda，可在此查看来源及跳过清单。")
-        self.tabs.addTab(self.source, "UE 来源")
+        self.source.setPlaceholderText(
+            "Select scene.usda from a UE export package to view its source records and skipped items."
+        )
+        self.tabs.addTab(self.source, "UE Source")
         camera_tab = QtWidgets.QWidget()
         camera_layout = QtWidgets.QVBoxLayout(camera_tab)
-        camera_layout.addWidget(QtWidgets.QLabel("最近一次载入的 Maya 摄影机 · 下列参数为导入快照"))
+        camera_layout.addWidget(
+            QtWidgets.QLabel("Last imported Maya cameras | Values below are import snapshots")
+        )
         self.camera_table = QtWidgets.QTableWidget(0, 5)
         self.camera_table.setObjectName("cameraTable")
         self.camera_table.setHorizontalHeaderLabels(
-            ["名称", "来源类型", "导入焦距 mm", "有效画幅 mm", "建议输出"]
+            [
+                "Name",
+                "Source Type",
+                "Focal Length (mm)",
+                "Effective Aperture (mm)",
+                "Suggested Output",
+            ]
         )
         self.camera_table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
         self.camera_table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
@@ -201,13 +221,15 @@ class Window(QtWidgets.QDialog):
             self.camera_table.setColumnWidth(column, width)
         self.camera_table.itemSelectionChanged.connect(self.camera_selection_changed)
         camera_layout.addWidget(self.camera_table, 1)
-        self.camera_info = QtWidgets.QLabel("载入含摄影机的 USD 后，可在此选择并切换视角。")
+        self.camera_info = QtWidgets.QLabel(
+            "Import a USD with cameras to select cameras and switch the viewport here."
+        )
         self.camera_info.setWordWrap(True)
         camera_layout.addWidget(self.camera_info)
         camera_tools = QtWidgets.QHBoxLayout()
-        self.camera_select = QtWidgets.QPushButton("选择摄影机")
-        self.camera_view = QtWidgets.QPushButton("切换视角")
-        self.camera_frame = QtWidgets.QPushButton("匹配源画幅")
+        self.camera_select = QtWidgets.QPushButton("Select Camera")
+        self.camera_view = QtWidgets.QPushButton("View Camera")
+        self.camera_frame = QtWidgets.QPushButton("Match Source Frame")
         self.camera_select.clicked.connect(lambda: self.camera_action("select"))
         self.camera_view.clicked.connect(lambda: self.camera_action("view"))
         self.camera_frame.clicked.connect(lambda: self.camera_action("frame"))
@@ -215,26 +237,28 @@ class Window(QtWidgets.QDialog):
             camera_tools.addWidget(button)
         camera_layout.addLayout(camera_tools)
         note = QtWidgets.QLabel(
-            "匹配源画幅会调整当前场景的全局输出宽高和像素比例，可撤销。切换视角不会改变渲染摄影机选择。"
+            "Match Source Frame changes global output dimensions and pixel aspect. It supports Undo. View Camera does not change render camera selection."
         )
         note.setWordWrap(True)
         camera_layout.addWidget(note)
-        self.tabs.addTab(camera_tab, "摄影机")
+        self.tabs.addTab(camera_tab, "Cameras")
         self.log = QtWidgets.QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setObjectName("resultLog")
-        self.log.setPlaceholderText("检查结果、缺失路径、实际生成的材质和错误详情会显示在这里。")
-        self.tabs.addTab(self.log, "结果与详情")
+        self.log.setPlaceholderText(
+            "Inspection results, missing paths, generated materials and error details appear here."
+        )
+        self.tabs.addTab(self.log, "Results and Details")
         layout.addWidget(self.tabs, 1)
 
         tools = QtWidgets.QHBoxLayout()
-        self.select_button = QtWidgets.QPushButton("选择载入对象")
+        self.select_button = QtWidgets.QPushButton("Select Imported Objects")
         self.select_button.clicked.connect(lambda: self.select(False))
-        self.material_button = QtWidgets.QPushButton("选择材质")
+        self.material_button = QtWidgets.QPushButton("Select Materials")
         self.material_button.clicked.connect(lambda: self.select(True))
-        self.hypershade_button = QtWidgets.QPushButton("打开 Hypershade")
+        self.hypershade_button = QtWidgets.QPushButton("Open Hypershade")
         self.hypershade_button.clicked.connect(self.hypershade)
-        self.report_button = QtWidgets.QPushButton("保存报告…")
+        self.report_button = QtWidgets.QPushButton("Save Report...")
         self.report_button.clicked.connect(self.export_report)
         for button in (
             self.select_button,
@@ -246,7 +270,7 @@ class Window(QtWidgets.QDialog):
         layout.addLayout(tools)
 
         samples = QtWidgets.QHBoxLayout()
-        samples.addWidget(QtWidgets.QLabel("学习样例："))
+        samples.addWidget(QtWidgets.QLabel("Samples:"))
         self.sample_buttons = []
         for i, (label, _) in enumerate(SAMPLES):
             button = QtWidgets.QPushButton("{} · {}".format(i + 1, label))
@@ -256,7 +280,7 @@ class Window(QtWidgets.QDialog):
             self.sample_buttons.append(button)
         layout.addLayout(samples)
         footer = QtWidgets.QLabel(
-            "载入会添加到当前场景。可用 Maya 的 Ctrl+Z 撤销。原生导入不会自动跟随外部 USD 更新。"
+            "Import adds to the current scene. Use Maya Undo (Ctrl+Z) to revert. Native imports do not follow external USD updates automatically."
         )
         footer.setWordWrap(True)
         footer.setStyleSheet("color: #b9c2c9; font-size: 11px;")
@@ -292,7 +316,11 @@ class Window(QtWidgets.QDialog):
                 if self.pbr.isChecked()
                 else ("Phong" if self.phong.isChecked() else "USD Stage")
             )
-            self.status.setText("已选择 " + label + "；载入前会重新检查对应材质支持。")
+            self.status.setText(
+                "Selected "
+                + label
+                + ". Material compatibility will be checked again before import."
+            )
 
     def camera_selection_changed(self):
         row = self.camera_table.currentRow()
@@ -300,7 +328,7 @@ class Window(QtWidgets.QDialog):
             record = self.loaded_cameras[row]
             hint = record["frame_hint"]
             self.camera_info.setText(
-                "{} · 目标比例 {:.6g}:1 · 匹配后输出 {} × {}，方形像素。\n{}".format(
+                "{} | Target aspect {:.6g}:1 | Matched output {} x {}, square pixels.\n{}".format(
                     record["label"],
                     record["aspect_ratio"],
                     hint["width"],
@@ -317,8 +345,8 @@ class Window(QtWidgets.QDialog):
         for row, record in enumerate(records):
             kind = {
                 "CineCameraComponent": "CineCamera",
-                "CameraComponent": "普通相机",
-                "UsdCamera": "USD 相机",
+                "CameraComponent": "Standard Camera",
+                "UsdCamera": "USD Camera",
             }.get(record["camera_type"], record["camera_type"])
             hint = record["frame_hint"]
             values = (
@@ -335,7 +363,9 @@ class Window(QtWidgets.QDialog):
         if records:
             self.camera_table.selectRow(0)
         else:
-            self.camera_info.setText("最近一次载入没有可切换的静态摄影机。")
+            self.camera_info.setText(
+                "The last import contains no static cameras available for viewport switching."
+            )
         self.update_buttons()
 
     def camera_action(self, operation):
@@ -348,14 +378,16 @@ class Window(QtWidgets.QDialog):
             record = self.loaded_cameras[row]
             if operation == "select":
                 cameras.select_camera(record)
-                self.status.setText("已选择摄影机：" + record["label"])
+                self.status.setText("Selected camera: " + record["label"])
             elif operation == "view":
                 cameras.view_camera(record)
-                self.status.setText("已切换摄影机；需要一致构图时请匹配源画幅。")
+                self.status.setText(
+                    "Camera view changed. Match the source frame when consistent composition is required."
+                )
             else:
                 hint = cameras.match_frame(record)
                 self.status.setText(
-                    "已匹配源画幅：{} × {}，像素比例 1，可撤销。".format(
+                    "Source frame matched: {} x {}, pixel aspect 1. Undo is supported.".format(
                         hint["width"], hint["height"]
                     )
                 )
@@ -368,13 +400,13 @@ class Window(QtWidgets.QDialog):
         self.materials.setRowCount(0)
         for key in ("units", "meshes", "materials", "layers"):
             self.summary_labels[key].setText("—")
-        self.status.setText("文件已更改，等待检查。")
+        self.status.setText("File changed. Check it before importing.")
         self.update_buttons()
 
     @contextmanager
     def working(self, message):
         if self._busy:
-            raise core.ToolError("正在处理，请等待当前操作完成。")
+            raise core.ToolError("An operation is in progress. Wait for it to finish.")
         self._busy = True
         self.status.setText(message)
         self.update_buttons()
@@ -396,13 +428,13 @@ class Window(QtWidgets.QDialog):
             self.update_buttons()
 
     def error(self, exc):
-        self.status.setText("未完成：" + str(exc).splitlines()[0])
-        self.log.appendPlainText("\n[未完成]\n" + str(exc))
+        self.status.setText("Not completed: " + str(exc).splitlines()[0])
+        self.log.appendPlainText("\n[Not completed]\n" + str(exc))
         self.tabs.setCurrentWidget(self.log)
 
     def browse(self):
         filename, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, "选择 USD 场景", self.path.text(), "USD 场景 (*.usd *.usda *.usdc)"
+            self, "Select USD Scene", self.path.text(), "USD Scenes (*.usd *.usda *.usdc)"
         )
         if filename:
             self.path.setText(filename)
@@ -420,16 +452,16 @@ class Window(QtWidgets.QDialog):
         if source.get("status") == "verified":
             mode = source.get("scope", {}).get("mode", "explicit")
             mode_label = {
-                "selection": "选中对象",
-                "loaded": "当前已加载场景",
-                "explicit": "显式对象列表",
+                "selection": "Selected objects",
+                "loaded": "Currently loaded scene",
+                "explicit": "Explicit object list",
             }.get(mode, mode)
             lines = [
-                "[已核对] USD 文件校验与 UE 来源报告一致。",
-                "引擎：" + source["engine_version"],
-                "时间 UTC：" + source["created_utc"],
-                "范围：" + mode_label,
-                "导出 {} Actor / {} 组件 / {} 摆放 / {} 实例 / {} 份资源 / {} 跳过项".format(
+                "[Verified] USD file checksums match the UE source report.",
+                "Engine: " + source["engine_version"],
+                "UTC time: " + source["created_utc"],
+                "Scope: " + mode_label,
+                "Exported {} actors / {} components / {} placements / {} instances / {} assets / {} skipped items".format(
                     source["actor_count"],
                     source.get("component_count", 0),
                     source.get("placement_count", source["actor_count"]),
@@ -437,34 +469,34 @@ class Window(QtWidgets.QDialog):
                     source["asset_count"],
                     source["skipped_count"],
                 ),
-                "几何来源：" + source["geometry_source"],
-                "报告：" + source["manifest"],
+                "Geometry source: " + source["geometry_source"],
+                "Report: " + source["manifest"],
             ]
             options = source.get("options")
             if options:
                 lines += [
-                    "[精度设置] 请求 LOD{} · {} · 缺失 LOD 时{}".format(
+                    "[Geometry Settings] Requested LOD{} | {} | Missing LOD: {}".format(
                         options["lod_index"],
                         options["asset_format"].upper(),
-                        "退回 LOD0" if options["missing_lod"] == "lod0" else "跳过",
+                        "Fall back to LOD0" if options["missing_lod"] == "lod0" else "Skip",
                     )
                 ]
                 metrics = source["metrics"]
                 lines += [
-                    "[导出统计] USD {:.2f} MB / {:.2f} 秒（不含报告写入）".format(
+                    "[Export Statistics] USD {:.2f} MB / {:.2f} seconds (excludes report writing)".format(
                         metrics["usd_bytes"] / 1048576, metrics["usd_export_seconds"]
                     )
                 ]
             stats = source.get("statistics", {})
             if "unique_triangles" in stats:
                 lines += [
-                    "[几何三角面] 唯一资源 {:,} / 全部摆放等效 {:,}".format(
+                    "[Triangles] Unique assets {:,} / All placements equivalent {:,}".format(
                         stats["unique_triangles"], stats["placed_triangles"]
                     )
                 ]
-            lines += ["\n[提示] " + s for s in source["warnings"]]
+            lines += ["\n[Note] " + s for s in source["warnings"]]
             lines += [
-                "\n[摄影机] {} · {:.6g} mm · 有效画幅 {:.6g} × {:.6g} mm\n{}".format(
+                "\n[Camera] {} | {:.6g} mm | Effective aperture {:.6g} x {:.6g} mm\n{}".format(
                     c["label"],
                     c["focal_length_mm"],
                     c["aperture_width_mm"],
@@ -477,50 +509,54 @@ class Window(QtWidgets.QDialog):
                 from ue_maya_bridge.usd_options import choice_label
 
                 lines += [
-                    "\n[资源精度] {}\n{} · {:,} 三角面".format(
+                    "\n[Asset Geometry] {}\n{} | {:,} triangles".format(
                         key, choice_label(item["geometry_choice"]), item["triangles"]
                     )
                     for key, item in stats["assets"].items()
                 ]
             lines += [
-                "\n[跳过] {}\n{}\n{}".format(
-                    item.get("label", ""), item.get("actor", ""), "；".join(item["reasons"])
+                "\n[Skipped] {}\n{}\n{}".format(
+                    item.get("label", ""), item.get("actor", ""), "; ".join(item["reasons"])
                 )
                 for item in source["skipped"]
             ]
             lines += [
-                "\n[摆放] {}\n{}\n{} · 实例 {} → {}".format(
+                "\n[Placement] {}\n{}\n{} | Instance {} -> {}".format(
                     item["label"],
                     item["actor"],
-                    item.get("component", "旧版无组件记录"),
+                    item.get("component", "No component record in this legacy report"),
                     item.get("instance_index"),
                     item["prim"],
                 )
                 for item in source["placements"][:1000]
             ]
             if len(source["placements"]) > 1000:
-                lines += ["\n仅显示前 1000 条摆放；完整记录请保存报告。"]
+                lines += [
+                    "\nShowing the first 1,000 placements only. Save the report for complete records."
+                ]
             self.source.setPlainText("\n".join(lines))
         elif source.get("status") == "invalid":
             self.source.setPlainText(
-                "[UE 来源报告未通过检查]\n" + "\n".join(source.get("errors", []))
+                "[UE source report validation failed]\n" + "\n".join(source.get("errors", []))
             )
         else:
-            self.source.setPlainText("无 UE 来源报告。仍可按普通 USD 文件检查和载入。")
+            self.source.setPlainText(
+                "No UE source report. This file can still be checked and imported as a regular USD."
+            )
         self.env_label.setText(
             "Maya {}  ·  Maya USD {}  ·  USD SDK {}".format(
                 report["maya"], report["maya_usd"], ".".join(map(str, report["usd_sdk"]))
             )
         )
         values = {
-            "units": "{} 米/单位 · {}-up".format(report["meters_per_unit"], report["up_axis"]),
-            "meshes": "{} 个 Mesh 路径 / {} 个实例根 / {} 个摄影机".format(
+            "units": "{} meters/unit | {}-up".format(report["meters_per_unit"], report["up_axis"]),
+            "meshes": "{} mesh paths / {} instance roots / {} cameras".format(
                 report["meshes"], report["instances"], report["camera_count"]
             ),
-            "materials": "{} 个材质 / {} 个面子集".format(
+            "materials": "{} materials / {} face subsets".format(
                 len(report["materials"]), report["face_subsets"]
             ),
-            "layers": "{} 层 / {} 个缺失资产".format(
+            "layers": "{} layers / {} missing assets".format(
                 len(report["layers"]), len(report["missing_assets"])
             ),
         }
@@ -530,25 +566,29 @@ class Window(QtWidgets.QDialog):
         for row, material in enumerate(report["materials"]):
             roughness = material["inputs"].get("roughness", {})
             rough_text = (
-                "连接" if roughness.get("connected") else str(roughness.get("value", "默认"))
+                "Connected"
+                if roughness.get("connected")
+                else str(roughness.get("value", "Default"))
             )
             if isinstance(roughness.get("value"), float):
                 rough_text = "{:.4g}".format(roughness["value"])
             status = (
-                "未绑定"
+                "Unbound"
                 if not material["bound"]
-                else ("需处理" if material["issues"] else "可转换")
+                else ("Needs Attention" if material["issues"] else "Convertible")
             )
             pbr_issues = [
-                e for e in report.get("pbr_errors", []) if e.startswith(material["path"] + "：")
+                e for e in report.get("pbr_errors", []) if e.startswith(material["path"] + ": ")
             ]
             pbr_status = (
-                "未绑定" if not material["bound"] else ("需处理" if pbr_issues else "可转换")
+                "Unbound"
+                if not material["bound"]
+                else ("Needs Attention" if pbr_issues else "Convertible")
             )
             for col, value in enumerate(
                 (
                     material["path"],
-                    material["shader_id"] or "无通用输出",
+                    material["shader_id"] or "No universal output",
                     rough_text,
                     status,
                     pbr_status,
@@ -557,31 +597,37 @@ class Window(QtWidgets.QDialog):
                 item = QtWidgets.QTableWidgetItem(value)
                 item.setToolTip("\n".join(pbr_issues if col == 4 else material["issues"]) or value)
                 self.materials.setItem(row, col, item)
-        lines = ["[文件] " + report["path"]]
-        lines += ["[阻止载入] " + s for s in report["errors"]]
-        lines += ["[Phong 限制] " + s for s in report["native_errors"]]
-        lines += ["[PBR 限制] " + s for s in report.get("pbr_errors", [])]
-        lines += ["[PBR 提示] " + s for s in report.get("pbr_warnings", [])]
-        lines += ["[提示] " + s for s in report["warnings"]]
-        lines += ["[缺失资产] " + s for s in report["missing_assets"]]
-        lines += ["[依赖层] " + s for s in report["layers"]]
+        lines = ["[File] " + report["path"]]
+        lines += ["[Import Blocked] " + s for s in report["errors"]]
+        lines += ["[Phong Limitation] " + s for s in report["native_errors"]]
+        lines += ["[PBR Limitation] " + s for s in report.get("pbr_errors", [])]
+        lines += ["[PBR Note] " + s for s in report.get("pbr_warnings", [])]
+        lines += ["[Note] " + s for s in report["warnings"]]
+        lines += ["[Missing Asset] " + s for s in report["missing_assets"]]
+        lines += ["[Dependency Layer] " + s for s in report["layers"]]
         self.log.setPlainText("\n".join(lines))
 
     def check(self):
         try:
-            with self.working("正在检查文件、依赖和材质…"):
+            with self.working("Checking file, dependencies and materials..."):
                 report = core.inspect_file(self.path.text().strip())
                 self.display_inspection(report)
                 if report["errors"]:
-                    self.status.setText("检查完成 · 存在阻止载入的问题，请看详情。")
+                    self.status.setText(
+                        "Check complete | Import-blocking issues found. See details."
+                    )
                     self.tabs.setCurrentWidget(self.log)
                 elif self.pbr.isChecked() and report.get("pbr_errors"):
-                    self.status.setText("检查完成 · PBR 转换存在限制，请查看详情。")
+                    self.status.setText(
+                        "Check complete | PBR conversion has limitations. See details."
+                    )
                 elif self.phong.isChecked() and report["native_errors"]:
-                    self.status.setText("检查完成 · Phong 转换存在限制；可查看 PBR／Stage 路线。")
+                    self.status.setText(
+                        "Check complete | Phong conversion has limitations. Review PBR or Stage mode."
+                    )
                 else:
                     self.status.setText(
-                        "检查完成 · {} 个模型，{} 个材质。".format(
+                        "Check complete | {} meshes, {} materials.".format(
                             report["meshes"], len(report["materials"])
                         )
                     )
@@ -590,7 +636,9 @@ class Window(QtWidgets.QDialog):
 
     def load(self):
         try:
-            with self.working("正在加载插件与场景；若 Maya 弹出首次授权提示，请先核对并处理…"):
+            with self.working(
+                "Loading plugins and scene. Review any first-time security prompt in Maya..."
+            ):
                 mode = (
                     "stage"
                     if self.stage.isChecked()
@@ -607,7 +655,7 @@ class Window(QtWidgets.QDialog):
                 self.display_inspection(result["inspection"])
                 self.display_cameras(result.get("cameras", []))
                 self.summary_labels["loaded"].setText(result["root"])
-                self.log.appendPlainText("\n[载入完成] " + result["root"])
+                self.log.appendPlainText("\n[Imported] " + result["root"])
                 for material in result["phongs"]:
                     self.log.appendPlainText(
                         "[Phong] {} · cosinePower={:.6g}".format(
@@ -617,12 +665,12 @@ class Window(QtWidgets.QDialog):
                 for material in result.get("pbr_materials", []):
                     self.log.appendPlainText(
                         "[PBR Standard Surface] {}\n{}".format(
-                            material["node"], material["usd_material"] or "默认灰色"
+                            material["node"], material["usd_material"] or "Default gray"
                         )
                     )
                 for texture in result["textures"]:
                     self.log.appendPlainText(
-                        "[贴图 {}] {} · {}\n{}".format(
+                        "[Texture {}] {} | {}\n{}".format(
                             texture.get("usage", ""),
                             texture["node"],
                             texture["color_space"],
@@ -631,37 +679,37 @@ class Window(QtWidgets.QDialog):
                     )
                 for record in result.get("separated_textures", []):
                     self.log.appendPlainText(
-                        "[独立 {}] {} 通道 → {}\n{}".format(
+                        "[Separate {}] {} channel -> {}\n{}".format(
                             record["usage"],
                             record["source_channel"].upper(),
                             record["path"],
                             (
-                                "复用已校验文件"
+                                "Reused verified file"
                                 if record["reused"]
-                                else "{} 位灰度 PNG".format(record["bits"])
+                                else "{}-bit grayscale PNG".format(record["bits"])
                             ),
                         )
                     )
                 if result.get("separated_textures"):
                     self.log.appendPlainText(
-                        "[提示] 撤销只移除场景节点，生成的独立贴图文件会保留，供重做和保存后的场景使用。"
+                        "[Note] Undo removes scene nodes only. Generated textures are retained for Redo and saved scenes."
                     )
                 for warning in result["warnings"]:
-                    self.log.appendPlainText("[提示] " + warning)
+                    self.log.appendPlainText("[Note] " + warning)
                 if mode == "stage":
                     self.status.setText(
-                        "USD 场景已载入 · {} 个模型 / {} 个静态摄影机副本".format(
+                        "USD stage imported | {} meshes / {} static camera copies".format(
                             result["inspection"]["meshes"], result["native_cameras"]
                         )
                     )
                 else:
                     self.status.setText(
-                        "载入完成{} · {} 个网格摆放 / {} 个 Shape / {} 个 {} / {} 个摄影机".format(
-                            "（含提示）" if result["warnings"] else "",
+                        "Import complete{} | {} mesh placements / {} shapes / {} {} / {} cameras".format(
+                            " (with notes)" if result["warnings"] else "",
                             result.get("native_mesh_paths", result["native_meshes"]),
                             result["native_meshes"],
                             len(result.get("materials", result["phongs"])),
-                            "PBR 材质" if mode == "pbr" else "Phong",
+                            "PBR materials" if mode == "pbr" else "Phong",
                             result["native_cameras"],
                         )
                     )
@@ -679,7 +727,7 @@ class Window(QtWidgets.QDialog):
     def browse_texture_directory(self):
         directory = QtWidgets.QFileDialog.getExistingDirectory(
             self,
-            "选择独立通道贴图输出目录",
+            "Select Extracted Texture Output Folder",
             self.texture_directory.text() or str(Path(self.path.text()).parent),
         )
         if directory:
@@ -695,14 +743,14 @@ class Window(QtWidgets.QDialog):
 
     def export_report(self):
         filename, _ = QtWidgets.QFileDialog.getSaveFileName(
-            self, "保存检查报告", "usd_report.json", "JSON 报告 (*.json)"
+            self, "Save Inspection Report", "usd_report.json", "JSON Reports (*.json)"
         )
         if filename:
             try:
                 core.save_report(
                     filename, {"inspection": self.inspection, "last_import": self.result}
                 )
-                self.status.setText("报告已保存：" + filename)
+                self.status.setText("Report saved: " + filename)
             except Exception as exc:
                 self.error(exc)
 

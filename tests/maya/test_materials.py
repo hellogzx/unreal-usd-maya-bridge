@@ -12,7 +12,8 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests/maya"))
 from uuid import uuid4
 
-RUNTIME = ROOT / ".test-results/maya/pbr" / uuid4().hex[:8]
+OUTPUT = Path(os.environ.get("USD_BRIDGE_TEST_OUTPUT", ROOT / ".test-results/maya"))
+RUNTIME = OUTPUT / "pbr" / uuid4().hex[:8]
 
 
 def channel_tests():
@@ -97,7 +98,7 @@ def run():
 
     RUNTIME.mkdir(parents=True, exist_ok=True)
     channel_tests()
-    output = ROOT / ".test-results/maya/materials.json"
+    output = OUTPUT / "materials.json"
     output.write_text('{"passed":false}', encoding="utf-8")
     sample = build(RUNTIME / "fixtures")
     separate_sample = build(RUNTIME / "fixtures", packed=False)
@@ -330,7 +331,7 @@ def run():
     }
     data = {
         "passed": True,
-        "version": "0.9.2",
+        "version": __import__("usd_scene_tool").__version__,
         "environment": core.environment(),
         "sample": str(sample),
         "source_sha256": source_hashes,

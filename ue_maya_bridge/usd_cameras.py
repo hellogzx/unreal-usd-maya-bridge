@@ -14,19 +14,19 @@ def read_cameras(stage):
         count += 1
         try:
             if prim.IsInstanceProxy() or prim.IsInstance():
-                raise ValueError("首版不创建实例化摄影机副本")
+                raise ValueError("Native copies of instanced cameras are not supported")
             camera = UsdGeom.Camera(prim)
             if camera.GetProjectionAttr().Get() != UsdGeom.Tokens.perspective:
-                raise ValueError("首版不创建正交摄影机副本")
+                raise ValueError("Native copies of orthographic cameras are not supported")
             if any(attr.ValueMightBeTimeVarying() for attr in prim.GetAttributes()):
-                raise ValueError("检测到摄影机参数动画")
+                raise ValueError("Camera parameter animation detected")
             ancestor = prim
             while ancestor and not ancestor.IsPseudoRoot():
                 if any(
                     str(a.GetName()).startswith("xformOp:") and a.ValueMightBeTimeVarying()
                     for a in ancestor.GetAttributes()
                 ):
-                    raise ValueError("检测到摄影机或父级变换动画")
+                    raise ValueError("Camera or parent transform animation detected")
                 ancestor = ancestor.GetParent()
             width, height = float(camera.GetHorizontalApertureAttr().Get()), float(
                 camera.GetVerticalApertureAttr().Get()

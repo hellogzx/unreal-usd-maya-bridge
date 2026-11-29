@@ -18,14 +18,20 @@ def inspect_cameras(actors, unreal, enabled=True):
                 continue
             try:
                 if not enabled:
-                    raise ValueError("本次未启用静态摄影机导出。")
+                    raise ValueError("Static camera export is disabled for this operation.")
                 if not isinstance(actor, unreal.CameraActor):
-                    raise ValueError("首版只支持 CameraActor / CineCameraActor 内的摄影机组件。")
+                    raise ValueError(
+                        "Only camera components inside CameraActor / CineCameraActor are supported."
+                    )
                 view = component.get_camera_view(0.0)
                 if view.projection_mode != unreal.CameraProjectionMode.PERSPECTIVE:
-                    raise ValueError("首版仅支持透视摄影机，正交摄影机已跳过。")
+                    raise ValueError(
+                        "Only perspective cameras are supported. Orthographic camera skipped."
+                    )
                 if not 0.01 < float(view.fov) < 179:
-                    raise ValueError("摄影机视角超出静态针孔快照支持范围。")
+                    raise ValueError(
+                        "Camera field of view exceeds the supported static pinhole snapshot range."
+                    )
                 focal = (
                     float(component.get_editor_property("current_focal_length"))
                     if component.get_class().get_name() == "CineCameraComponent"
@@ -57,7 +63,9 @@ def inspect_cameras(actors, unreal, enabled=True):
                     near = float(projection.get_origin().z)
                 warnings = []
                 if not component.get_editor_property("constrain_aspect_ratio"):
-                    warnings.append("UE 未锁定宽高比；匹配以记录的摄影机目标画幅为准。")
+                    warnings.append(
+                        "UE aspect ratio is not constrained. Matching uses the recorded target camera frame."
+                    )
                 data = {
                     "id": identity,
                     "actor": actor.get_path_name(),
@@ -93,10 +101,12 @@ def inspect_cameras(actors, unreal, enabled=True):
                         abs(filmback.sensor_width - aperture_w) > 1e-4
                         or abs(filmback.sensor_height - aperture_h) > 1e-4
                     ):
-                        warnings.append("裁切／挤压／Overscan 已等效进有效画幅；不传递景深和畸变。")
+                        warnings.append(
+                            "Crop, squeeze and overscan are incorporated into the effective aperture. Depth of field and lens distortion are not transferred."
+                        )
                 else:
                     warnings.append(
-                        "普通 CameraActor 使用 36 mm 虚拟画幅宽度换算焦距，不代表原始物理传感器。"
+                        "Standard CameraActor uses a virtual 36 mm aperture width to derive focal length; this does not represent an original physical sensor."
                     )
                 validate_camera(data, require_source=True)
                 cameras.append(data)

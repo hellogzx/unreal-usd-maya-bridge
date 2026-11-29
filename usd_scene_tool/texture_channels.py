@@ -30,11 +30,14 @@ def extract_channel(source, channel, usage, directory):
     source = Path(source).resolve()
     directory = Path(directory).resolve()
     if channel not in ("r", "g", "b", "a") or usage not in ("roughness", "metallic"):
-        raise ValueError("无效的标量贴图拆分请求。")
+        raise ValueError("Invalid scalar texture extraction request.")
     if not source.is_file():
-        raise ValueError("独立通道拆分需要存在的源贴图：" + str(source))
+        raise ValueError("Channel extraction requires an existing source texture: " + str(source))
     if source.suffix.lower() not in (".png", ".jpg", ".jpeg"):
-        raise ValueError("独立通道拆分目前支持 PNG／JPEG；请先将数据贴图转成 PNG：" + str(source))
+        raise ValueError(
+            "Channel extraction supports PNG/JPEG. Convert data textures to PNG first: "
+            + str(source)
+        )
     source_hash = digest(source)
     identity = hashlib.sha256(
         (ALGORITHM + source_hash + channel + usage).encode("ascii")
@@ -57,7 +60,7 @@ def extract_channel(source, channel, usage, directory):
             pass
     image = QImage(str(source))
     if image.isNull():
-        raise ValueError("Qt 无法读取源贴图：" + str(source))
+        raise ValueError("Qt could not read the source texture: " + str(source))
     high_precision = image.format() in (
         QImage.Format_Grayscale16,
         QImage.Format_RGBX64,
@@ -74,7 +77,7 @@ def extract_channel(source, channel, usage, directory):
         QImage.Format_Grayscale16 if high_precision else QImage.Format_Grayscale8,
     )
     if image.isNull() or output.isNull():
-        raise ValueError("无法分配贴图拆分图像。")
+        raise ValueError("Could not allocate the channel extraction image.")
     output.fill(0)
     source_pixels = image.constBits()
     output_pixels = output.bits()
@@ -95,7 +98,7 @@ def extract_channel(source, channel, usage, directory):
         os.close(fd)
         try:
             if not output.save(temporary, "PNG"):
-                raise ValueError("无法写入独立通道 PNG。")
+                raise ValueError("Could not write the extracted channel PNG.")
             result = {
                 "algorithm": ALGORITHM,
                 "source": str(source),
@@ -122,7 +125,9 @@ def extract_channel(source, channel, usage, directory):
                 os.unlink(temporary)
     except OSError as error:
         raise ValueError(
-            "无法写入拆分贴图目录，请在工具中选择可写的输出目录：{}；{}".format(directory, error)
+            "Could not write extracted textures. Choose a writable output folder in the tool: {}; {}".format(
+                directory, error
+            )
         ) from error
     return dict(result, reused=False)
 

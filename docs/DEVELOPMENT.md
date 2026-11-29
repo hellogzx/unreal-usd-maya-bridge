@@ -30,11 +30,22 @@ python scripts/check_repository.py
 
 ## Maya 集成测试
 
-必须在独立 mayapy 运行，不能在工作场景中执行测试文件。运行器会为每个测试
+`test_materials.py` 和 `test_workflow.py` 必须在独立 mayapy 运行，不能在工作场景中执行。
+运行器会为每个测试
 创建独立 Maya 配置，把日志和结果写到忽略的 `.test-results/maya/`。
 
 ```bash
 python scripts/run_maya_tests.py --mayapy "D:/Apps/Maya2023/bin/mayapy.exe"
+python scripts/run_maya_tests.py --mayapy "D:/Apps/Maya2024/bin/mayapy.exe" --output .test-results/maya2024
+```
+
+For an existing Maya 2024 session, run `runpy.run_path(path)["run"]()` on
+`tests/maya/test_interactive.py` from the Python Script Editor after loading the
+current modules. This suite only adds and undoes its own imports; it does not reset
+or save the working scene. Its evidence can be packaged with:
+
+```bash
+python scripts/build_release.py --interactive-report .test-results/english2024/interactive.json
 ```
 
 把路径换成实际安装位置。测试使用仓库内的合成资源并生成自己的临时几何和摄影机，

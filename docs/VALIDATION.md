@@ -1,5 +1,58 @@
 # 验证范围
 
+## v0.11.0 English Edition (2026-11-30)
+
+Current-version interactive acceptance passed on Windows / Maya 2024 / Python 3.10.8 /
+Maya USD 0.22.0 / USD SDK 0.22.11. The additive test is
+`tests/maya/test_interactive.py`; its local report is `.test-results/english2024/interactive.json`.
+
+- Simple importer, options, file-picker titles, placeholders, status/error messages,
+  Advanced Tools tabs and inspection were checked for English text.
+- Standard Surface and preview Phong each imported two meshes, two materials and
+  eight independent file nodes. sRGB/Raw, normal connections, Undo/Redo and four
+  manual overrides passed. Missing textures/USDs were rejected with English messages.
+- Existing nodes, selection, scene filename/modified flag and source USD contents
+  were preserved. Test imports were undone and the English window was left open.
+- English screenshots were regenerated from the actual Maya 2024 window.
+- The working session retained the already-authorized v0.10.0 Undo plugin. Its command
+  implementation is unchanged apart from the packaged version string; it was not
+  unloaded while carrying Undo history. A fresh v0.11.0 plugin load was not tested.
+
+The release builder validates this report against current runtime module hashes and
+stores it as **interactive** evidence separately from standalone suites. The older
+v0.10.0 Maya 2023/full-workflow reports are historical, not v0.11.0 acceptance.
+Maya 2024 isolated recovery, save/reopen and the Unreal editor were not re-tested.
+Maya's own dialogs, external report content and third-party errors keep their original language.
+
+## v0.10.0 Maya 2024 适配（2026-11-30）
+
+已修复仅允许 Maya 2023 的版本检查，允许 2023 / 2024 及其点更新，界面显示实际年份。
+本机 Maya 2024 的运行时确认为 Python 3.10.8、Maya USD 0.22.0、USD SDK 0.22.11。
+
+2026-11-30，在已打开的 Maya 2024 交互会话中通过以下测试：
+
+- 简易窗口按钮导入两个合成网格，自动生成 Standard Surface 和 Phong 预览材质。
+- 每个材质有 Base Color、Metallic、Roughness、Normal 四个独立 file 节点；
+  图片存在、颜色空间为 sRGB / Raw，法线连接到 normalCamera。
+- 两种材质均通过完整撤销／重做／再撤销，原有依赖节点集合保留。
+- 外部古董相机资源：两个网格、两个材质、八个 file 节点、20,066 三角形；
+  两种目标材质均成功，导入高度为 159.999996cm，对应样例约定的 160cm。
+  这是样例的测试尺寸，不是对真实相机物理尺寸的测量。
+- UI 手动指定四张贴图，仅作用于选择的材质；两台合成静态摄影机成功导入。
+- 无效输入被拒绝，源 USD 内容哈希和原场景节点不变，未重置或保存工作场景。
+
+本机详细报告为忽略目录 `.test-results/maya2024-live/interactive.json` 和 `assets.json`；
+包含运行环境、断言结果及运行模块哈希。测试通过 Maya 命令输入栏执行，不依赖命令端口。
+用户亲自允许首次加载撤销插件后测试继续；工具窗口已保持打开。
+
+2024 独立测试在 `maya.standalone.initialize` 内、导入工具代码前发生访问冲突：
+Windows 报告 `mayaLib0.dll`、退出码 `0xC0000005`。创建 Qt 应用和独立配置目录后
+仍然如此；批处理入口也未成功。这与上述交互导入成功是分开的结果，
+因此不把初始化问题写成插件转换失败，也不宣称 2024 全部功能通过。
+
+2023 的独立 PBR 和完整工作流测试通过；最终打包以当前源码哈希匹配报告为准。
+18 个纯 Python 测试通过。2024 的保存重开和独立兼容读取仍未验收。
+
 ## 本次仓库整理
 
 v0.9.2 基于已在实际工作会话修复空网格导入的 v0.9.1 整理。
@@ -41,8 +94,9 @@ v0.9.1 曾在原先报错的 Windows Maya 2023 会话验证：
 
 ## 已知限制
 
-只验收 Windows / Maya 2023 / Maya USD 0.16.0；不将其他宿主版本或 Linux CI
-标记为 Maya 支持。Unreal 导出器继承本机 UE 5.8.4 的 v0.5.0 验收，本次仅整理
+完整独立套件验收为 Windows / Maya 2023 / Maya USD 0.16.0；Maya 2024 的交互验收
+范围见本文开头，未验收的宿主版本和 Linux CI 不标记为 Maya 支持。
+Unreal 导出器继承本机 UE 5.8.4 的 v0.5.0 验收，本次仅整理
 格式和项目结构，未新增 UE 导出功能。
 
 Phong 是预览近似。兼容读取会增加启动时间，可能展开实例。像素提取校验与

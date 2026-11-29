@@ -34,7 +34,7 @@ def _maya_path(filename):
             short = Path(buffer.value)
             return short.with_suffix(short.suffix.lower()).as_posix()
     raise ToolError(
-        "Maya 2023 无法安全传递此中文/非 ASCII 路径。请把完整 USD 包或工具移至英文目录后重试。"
+        "This Maya installation cannot safely pass this non-ASCII path. Move the complete USD package or tool to an ASCII-only path and try again."
     )
 
 
@@ -42,8 +42,12 @@ def environment():
     import maya.cmds as cmds
 
     version = cmds.about(version=True)
-    if not str(version).startswith("2023"):
-        raise ToolError("第一版仅验收 Maya 2023，当前版本为 " + str(version))
+    from ue_maya_bridge.versions import require_supported_maya
+
+    try:
+        require_supported_maya(version)
+    except ValueError as error:
+        raise ToolError(str(error)) from error
     if not cmds.pluginInfo("mayaUsdPlugin", query=True, loaded=True):
         cmds.loadPlugin("mayaUsdPlugin", quiet=True)
     # Loading the Maya USD plugin also establishes its bundled USD SDK paths.
@@ -74,15 +78,15 @@ def inspect_file(filename):
 
     path = Path(filename).expanduser().resolve()
     if path.suffix.lower() not in SUFFIXES:
-        raise ToolError("请选择 .usd、.usda 或 .usdc 文件。")
+        raise ToolError("Select a .usd, .usda or .usdc file.")
     if not path.is_file():
-        raise ToolError("找不到 USD 文件：" + str(path))
+        raise ToolError("USD file not found: " + str(path))
     try:
         stage = Usd.Stage.Open(str(path))
     except Exception as exc:
-        raise ToolError("USD 文件无法解析：" + str(exc)) from exc
+        raise ToolError("Could not parse the USD file: " + str(exc)) from exc
     if not stage:
-        raise ToolError("无法打开 USD Stage。")
+        raise ToolError("Could not open the USD stage.")
     report = dict(
         env,
         path=str(path),
@@ -108,21 +112,21 @@ def inspect_file(filename):
         report["layers"] = sorted(set(str(layer.realPath or layer.identifier) for layer in layers))
         for asset in sorted(set(str(p) for p in unresolved)):
             if Path(asset).suffix.lower() in SUFFIXES:
-                report["errors"].append("缺失 USD 依赖：" + asset)
+                report["errors"].append("Missing USD dependency: " + asset)
             else:
                 report["missing_assets"].append(asset)
         if report["missing_assets"]:
             report["warnings"].append(
-                "缺失或无法解析的贴图/资产：{} 项。".format(len(report["missing_assets"]))
+                "Missing or unresolved textures/assets: {}.".format(len(report["missing_assets"]))
             )
     except Exception as exc:
-        report["errors"].append("无法完成依赖检查：" + str(exc))
+        report["errors"].append("Could not complete the dependency check: " + str(exc))
 
     # Version one is deliberately limited to the unit/axis combination verified
     # against this installation. Neither path changes Maya's global units.
     if report["up_axis"] != "Y" or not math.isclose(report["meters_per_unit"], 0.01, abs_tol=1e-9):
         report["errors"].append(
-            "第一版要求 USD 为 Y-up、厘米（metersPerUnit=0.01）。请先在源端转换。"
+            "USD must use Y-up and centimeters (metersPerUnit=0.01). Convert it in the source application first."
         )
 
     bound_materials = set()
@@ -140,7 +144,9 @@ def inspect_file(filename):
             "Camera",
         }:
             report["native_errors"].append(
-                "原生模式尚未支持对象类型 {}：{}".format(prim_type, prim.GetPath())
+                "Native import does not support object type {}: {}".format(
+                    prim_type, prim.GetPath()
+                )
             )
         if not hasattr(stage, "GetCompositionErrors") and not prim.IsInstanceProxy():
             report["errors"].extend(str(error) for error in prim.GetPrimIndex().localErrors)
@@ -151,7 +157,7 @@ def inspect_file(filename):
             mesh = UsdGeom.Mesh(prim)
             if mesh.GetPointsAttr().ValueMightBeTimeVarying():
                 report["native_errors"].append(
-                    "第一版仅导入静态网格，检测到动画：" + str(prim.GetPath())
+                    "Only static meshes are supported. Animation detected: " + str(prim.GetPath())
                 )
             bindings = [UsdShade.MaterialBindingAPI(prim).ComputeBoundMaterial()[0]]
             subsets = UsdShade.MaterialBindingAPI(prim).GetMaterialBindSubsets()
@@ -165,7 +171,9 @@ def inspect_file(filename):
         # not masquerade as transferring animation.
         for attr in prim.GetAttributes():
             if str(attr.GetName()).startswith("xformOp:") and attr.ValueMightBeTimeVarying():
-                report["native_errors"].append("检测到变换动画：" + str(prim.GetPath()))
+                report["native_errors"].append(
+                    "Transform animation detected: " + str(prim.GetPath())
+                )
                 break
     geometry_errors = list(report["native_errors"])
     # Instance-proxy materials must be checked too: their bound paths are in the
@@ -193,17 +201,21 @@ def inspect_file(filename):
                         "connected": bool(inp.HasConnectedSource()),
                     }
             if item["shader_id"] != "UsdPreviewSurface":
-                item["issues"].append("未支持的 shader：" + item["shader_id"])
+                item["issues"].append("Unsupported shader: " + item["shader_id"])
             allowed = {"diffuseColor", "roughness", "metallic"}
             for name, data in item["inputs"].items():
                 if name == "opacity":
-                    item["issues"].append("显式 opacity：当前旧版插件转换 Phong 存在类型错误。")
+                    item["issues"].append(
+                        "Explicit opacity: the legacy Maya USD Phong converter has a type error for this input."
+                    )
                 elif name not in allowed:
-                    item["issues"].append("尚未验收的材质输入：" + name)
+                    item["issues"].append("Material input has not been validated: " + name)
                 elif name != "diffuseColor" and data["connected"]:
-                    item["issues"].append("尚未支持的参数贴图连接：" + name)
+                    item["issues"].append("Connected parameter textures are not supported: " + name)
                 elif name == "metallic" and data["value"] not in (None, 0, 0.0):
-                    item["issues"].append("第一版 Phong 路线仅支持非金属材质。")
+                    item["issues"].append(
+                        "The legacy Phong import mode supports non-metal materials only."
+                    )
             for child in Usd.PrimRange(prim, Usd.TraverseInstanceProxies()):
                 if child.IsA(UsdShade.Shader):
                     node = UsdShade.Shader(child)
@@ -213,12 +225,14 @@ def inspect_file(filename):
                         "UsdUVTexture",
                         "UsdPrimvarReader_float2",
                     }:
-                        item["issues"].append("未支持的网络节点：" + node_id)
+                        item["issues"].append("Unsupported network node: " + node_id)
         else:
-            item["issues"].append("没有可识别的通用 surface 输出，可能需要专用渲染后端。")
+            item["issues"].append(
+                "No universal surface output was found. A dedicated rendering backend may be required."
+            )
         report["materials"].append(item)
         if item["bound"]:
-            report["native_errors"].extend(item["path"] + "：" + issue for issue in item["issues"])
+            report["native_errors"].extend(item["path"] + ": " + issue for issue in item["issues"])
     from .pbr import inspect as inspect_pbr
 
     plans, bindings, pbr_errors, pbr_warnings = inspect_pbr(stage, bound_materials)
@@ -230,28 +244,36 @@ def inspect_file(filename):
 
     report["cameras"], camera_issues, report["camera_count"] = read_cameras(stage)
     for issue in camera_issues:
-        message = "摄影机 {}：{}".format(issue["prim"], issue["reason"])
+        message = "Camera {}: {}".format(issue["prim"], issue["reason"])
         report["native_errors"].append(message)
         report["pbr_errors"].append(message)
-        report["warnings"].append(message + "；Stage 路线仅保留 USD，不创建此摄影机副本。")
+        report["warnings"].append(
+            message + "; Stage mode retains the USD camera without creating a native camera copy."
+        )
     if not report["meshes"] and not report["camera_count"]:
         report["errors"].append(
-            "没有找到已加载的 Mesh 或 Camera，不支持空场景或仅含曲线、程序化几何的文件。"
+            "No loaded Mesh or Camera was found. Empty scenes and files containing only curves or procedural geometry are not supported."
         )
     if report["meshes"] and not bound_materials:
-        report["warnings"].append("模型没有 USD 材质绑定；原生模式将创建默认灰色材质。")
+        report["warnings"].append(
+            "Geometry has no USD material binding. Native import will create a default gray material."
+        )
     if report["face_subsets"]:
-        report["warnings"].append("检测到面材质子集，导入后请检查逐面分配。")
+        report["warnings"].append(
+            "Face material subsets detected. Check per-face assignments after import."
+        )
     report["native_errors"] = list(dict.fromkeys(report["native_errors"]))
     from ue_maya_bridge.usd_package import inspect_package
 
     source = inspect_package(path, report["layers"])
     if source["status"] == "verified" and source["placement_count"] != report["meshes"]:
         source["status"] = "invalid"
-        source["errors"].append("来源报告摆放数与实际 USD 网格路径数不同。")
+        source["errors"].append(
+            "Placement count in the source report differs from the USD mesh path count."
+        )
     if source["status"] == "verified" and source.get("camera_count", 0) != report["camera_count"]:
         source["status"] = "invalid"
-        source["errors"].append("来源报告摄影机数量与 USD 不同。")
+        source["errors"].append("Camera count in the source report differs from the USD.")
     if source["status"] == "verified":
         source_cameras = {item["prim"]: item for item in source.get("cameras", [])}
         for camera in report["cameras"]:
@@ -269,7 +291,9 @@ def inspect_file(filename):
                 )
             ):
                 source["status"] = "invalid"
-                source["errors"].append("摄影机来源参数与 USD 不同：" + camera["prim"])
+                source["errors"].append(
+                    "Source camera parameters differ from the USD: " + camera["prim"]
+                )
             camera.update(
                 label=authored["label"],
                 camera_type=authored["camera_type"],
@@ -279,7 +303,7 @@ def inspect_file(filename):
             )
             report["warnings"].extend(authored.get("warnings", []))
     report["ue_source"] = source
-    report["errors"].extend("UE 交付包：" + message for message in source["errors"])
+    report["errors"].extend("UE delivery package: " + message for message in source["errors"])
     report["warnings"].extend(source["warnings"])
     report["errors"] = list(dict.fromkeys(report["errors"]))
     report["warnings"] = list(dict.fromkeys(report["warnings"]))
@@ -318,7 +342,9 @@ def _transaction(mode):
         cmds.currentUnit(query=True, linear=True) != "cm"
         or cmds.upAxis(query=True, axis=True) != "y"
     ):
-        raise ToolError("第一版要求 Maya 场景为厘米、Y-up。工具不会自动修改当前场景设置。")
+        raise ToolError(
+            "The Maya scene must use centimeters and Y-up. The tool will not change the current scene settings automatically."
+        )
     old_namespace = cmds.namespaceInfo(currentNamespace=True, absoluteName=True)
     old_selection = cmds.ls(selection=True, long=True) or []
     before = _uuids()
@@ -349,7 +375,9 @@ def _transaction(mode):
                 failures.append(str(cleanup_error))
         if failures:
             raise ToolError(
-                "载入失败，部分新增节点未能清理：{}；原错误：{}".format("; ".join(failures), exc)
+                "Import failed. Some newly created nodes could not be removed: {}; original error: {}".format(
+                    "; ".join(failures), exc
+                )
             ) from exc
         raise
     finally:
@@ -371,11 +399,11 @@ def _load_file_impl(
 ):
     """Always inspect again so changed source files cannot bypass validation."""
     if mode not in {"phong", "pbr", "stage", "phong_preview"}:
-        raise ToolError("未知载入方式。")
+        raise ToolError("Unknown import mode.")
     if type(flip_normal_y) is not bool:
-        raise ToolError("法线翻转设置必须为布尔值。")
+        raise ToolError("The normal flip setting must be a boolean.")
     if not isinstance(texture_output_directory, str):
-        raise ToolError("拆分贴图输出目录必须为路径字符串。")
+        raise ToolError("The extracted texture output directory must be a path string.")
     report = inspect_file(filename)
     problems = list(report["errors"])
     if mode == "phong":
@@ -384,7 +412,9 @@ def _load_file_impl(
         problems += report["pbr_errors"]
     using_manual = mode in ("pbr", "phong_preview") and bool(material_overrides)
     if report["missing_assets"] and not allow_missing_textures and not using_manual:
-        problems.append("存在缺失贴图/资产。修复路径，或明确勾选允许缺失贴图后再载入。")
+        problems.append(
+            "Textures/assets are missing. Repair their paths or explicitly enable Allow missing textures/assets before importing."
+        )
     if problems:
         raise ToolError("\n".join(problems[:15]))
     prepared_plans = []
@@ -402,13 +432,13 @@ def _load_file_impl(
                 if "texture" in v and not Path(v["texture"]["path"]).is_file()
             ]
             if missing:
-                raise ToolError("仍有未替换的缺失贴图：" + "\n".join(missing))
+                raise ToolError("Missing textures still require replacement: " + "\n".join(missing))
         prepared_plans, separated_textures = prepare(
             effective_plans, report["path"], texture_output_directory
         )
         if using_manual and report["missing_assets"]:
             report["warnings"].append(
-                "原 USD 含缺失资产；本次材质已使用有效的手动／原材质贴图重建，源文件未改写。"
+                "The source USD contains missing assets. Materials were rebuilt using valid manual/original textures; the source file was not modified."
             )
     import maya.cmds as cmds
 
@@ -424,7 +454,7 @@ def _load_file_impl(
             warnings += report["pbr_warnings"]
         if mode == "phong_preview":
             warnings.append(
-                "Phong 为预览近似：Roughness 转 Cosine Power，Metallic 近似控制漫反射／高光；不等同于 PBR 渲染。"
+                "Phong is a preview approximation: Roughness maps to Cosine Power, and Metallic approximates diffuse/specular mixing. It is not equivalent to PBR rendering."
             )
         if mode == "stage":
             import mayaUsd.lib
@@ -434,7 +464,7 @@ def _load_file_impl(
             cmds.connectAttr("time1.outTime", proxy + ".time", force=True)
             stage = mayaUsd.lib.GetPrim(proxy).GetStage()
             if not stage or not stage.GetPseudoRoot().GetChildren():
-                raise ToolError("Maya USD 未成功创建 Stage。")
+                raise ToolError("Maya USD could not create a stage.")
         else:
             cmds.mayaUSDImport(
                 file=source,
@@ -458,7 +488,7 @@ def _load_file_impl(
                 meshes = cmds.ls(root, dag=True, type="mesh", long=True, allPaths=True) or []
             if len(meshes) != report["meshes"]:
                 raise ToolError(
-                    "原生网格摆放数与 USD 不一致（{} / {}），已撤销本次导入。".format(
+                    "Native mesh placement count differs from the USD ({} / {}). This import was rolled back.".format(
                         len(meshes), report["meshes"]
                     )
                 )
@@ -498,7 +528,11 @@ def _load_file_impl(
                 cmds.connectAttr(gray + ".outColor", sg + ".surfaceShader")
                 for mesh in unassigned:
                     cmds.sets(mesh, edit=True, forceElement=sg)
-                warnings.append("{} 个无材质网格已分配默认灰色 Phong。".format(len(unassigned)))
+                warnings.append(
+                    "{} unbound meshes were assigned a default gray Phong material.".format(
+                        len(unassigned)
+                    )
+                )
         from .cameras import materialize
 
         imported_cameras = materialize(report, root, op["namespace"], mode)
@@ -563,7 +597,9 @@ def _load_file_impl(
         if mode == "phong":
             bound = sum(1 for m in report["materials"] if m["bound"])
             if bound and not phongs:
-                raise ToolError("USD 有材质绑定，但未创建 Phong；请检查材质支持。")
+                raise ToolError(
+                    "The USD has material bindings, but no Phong material was created. Check material compatibility."
+                )
         return result
 
 
@@ -584,7 +620,7 @@ def load_file(
     import maya.cmds as cmds
 
     if not cmds.undoInfo(query=True, state=True):
-        raise ToolError("请先在 Maya 中启用 Undo，再使用载入功能。")
+        raise ToolError("Enable Undo in Maya before importing.")
     plugin = Path(__file__).with_name("usd_scene_tool_undo.py")
     plugin_path = _maya_path(plugin)
     if not cmds.pluginInfo(plugin_path, query=True, loaded=True):
@@ -620,7 +656,9 @@ def select_result(result, materials=False):
     for uid in ids:
         nodes.extend(cmds.ls(uid, long=True) or [])
     if not nodes:
-        raise ToolError("找不到本次载入的对象，可能已经撤销或删除。")
+        raise ToolError(
+            "The imported objects could not be found. They may have been undone or deleted."
+        )
     cmds.select(nodes, replace=True)
     return nodes
 

@@ -18,11 +18,11 @@ class Window(QtWidgets.QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("USDSimplePBR")
-        self.setWindowTitle("USD → Maya 材质 · " + __version__)
+        self.setWindowTitle("USD -> Maya Materials | " + __version__)
         self.setWindowFlags(self.windowFlags() & ~QtCore.Qt.WindowContextHelpButtonHint)
-        self.resize(720, 560)
-        self.setMinimumWidth(620)
-        self.setFont(QtGui.QFont("Microsoft YaHei UI", 10))
+        self.resize(820, 580)
+        self.setMinimumWidth(720)
+        self.setFont(QtGui.QFont("Segoe UI", 10))
         self.setStyleSheet(
             """
             QDialog { background:#272e36; }
@@ -43,37 +43,41 @@ class Window(QtWidgets.QDialog):
         self.heading = QtWidgets.QLabel("USD → Standard Surface")
         self.heading.setStyleSheet("color:#7cddce;font-size:22px;font-weight:600")
         layout.addWidget(self.heading)
-        layout.addWidget(QtWidgets.QLabel("选择 USD 和目标材质，一键导入模型并连接贴图。"))
+        introduction = QtWidgets.QLabel(
+            "Choose a USD and target material to import geometry and connect textures."
+        )
+        introduction.setWordWrap(True)
+        layout.addWidget(introduction)
         file_row = QtWidgets.QHBoxLayout()
-        file_row.addWidget(QtWidgets.QLabel("USD 文件"))
+        file_row.addWidget(QtWidgets.QLabel("USD File"))
         self.path = QtWidgets.QLineEdit()
         self.path.setObjectName("simpleUsdPath")
-        self.path.setPlaceholderText("选择 .usd / .usda / .usdc")
+        self.path.setPlaceholderText("Select a .usd / .usda / .usdc file")
         self.path.textChanged.connect(self.path_changed)
         self.path.editingFinished.connect(self.inspect)
-        self.browse_button = QtWidgets.QPushButton("选择 USD…")
+        self.browse_button = QtWidgets.QPushButton("Browse USD...")
         self.browse_button.clicked.connect(self.browse)
         file_row.addWidget(self.path, 1)
         file_row.addWidget(self.browse_button)
         layout.addLayout(file_row)
         mode_row = QtWidgets.QHBoxLayout()
-        mode_row.addWidget(QtWidgets.QLabel("转换为"))
+        mode_row.addWidget(QtWidgets.QLabel("Convert To"))
         self.material_mode = QtWidgets.QComboBox()
         self.material_mode.setObjectName("simpleMaterialMode")
-        self.material_mode.addItem("Maya Standard Surface（PBR）", "pbr")
-        self.material_mode.addItem("Maya Phong（预览近似）", "phong_preview")
+        self.material_mode.addItem("Maya Standard Surface (PBR)", "pbr")
+        self.material_mode.addItem("Maya Phong (Preview Approximation)", "phong_preview")
         mode_row.addWidget(self.material_mode, 1)
         layout.addLayout(mode_row)
         self.target_row = QtWidgets.QWidget()
         target_layout = QtWidgets.QHBoxLayout(self.target_row)
         target_layout.setContentsMargins(0, 0, 0, 0)
-        target_layout.addWidget(QtWidgets.QLabel("当前贴图对应的材质"))
+        target_layout.addWidget(QtWidgets.QLabel("Material for Texture Overrides"))
         self.target = QtWidgets.QComboBox()
         self.target.currentIndexChanged.connect(self.target_changed)
         target_layout.addWidget(self.target, 1)
         layout.addWidget(self.target_row)
         self.target_row.hide()
-        texture_box = QtWidgets.QGroupBox("四个 PBR 通道 · 留空时自动读取 USD 材质")
+        texture_box = QtWidgets.QGroupBox("Four PBR Maps | Leave blank to use the USD material")
         grid = QtWidgets.QGridLayout(texture_box)
         self.channel_fields = {}
         self.channel_buttons = {}
@@ -82,9 +86,9 @@ class Window(QtWidgets.QDialog):
             field = QtWidgets.QLineEdit()
             field.setObjectName("simple_" + key)
             field.setClearButtonEnabled(True)
-            field.setPlaceholderText("自动使用 USD 贴图或常量；也可手动选择")
+            field.setPlaceholderText("Use the USD texture/value, or browse for a replacement")
             field.textChanged.connect(lambda text, k=key: self.channel_changed(k, text))
-            button = QtWidgets.QPushButton("选择贴图…")
+            button = QtWidgets.QPushButton("Browse...")
             button.clicked.connect(lambda checked=False, k=key: self.choose_texture(k))
             grid.addWidget(field, row, 1)
             grid.addWidget(button, row, 2)
@@ -95,23 +99,25 @@ class Window(QtWidgets.QDialog):
         self.hint = QtWidgets.QLabel()
         self.hint.setWordWrap(True)
         layout.addWidget(self.hint)
-        self.more = QtWidgets.QPushButton("更多选项")
+        self.more = QtWidgets.QPushButton("More Options")
         self.more.setCheckable(True)
         self.more.toggled.connect(self.toggle_options)
         layout.addWidget(self.more, alignment=QtCore.Qt.AlignLeft)
         self.options = QtWidgets.QWidget()
         options_layout = QtWidgets.QVBoxLayout(self.options)
         options_layout.setContentsMargins(0, 0, 0, 0)
-        self.flip_normal_y = QtWidgets.QCheckBox("Normal 翻转绿色通道（DirectX 贴图需要时开启）")
+        self.flip_normal_y = QtWidgets.QCheckBox(
+            "Flip Normal Green Channel (for DirectX maps when needed)"
+        )
         self.output_directory = QtWidgets.QLineEdit()
         self.output_directory.setPlaceholderText(
-            "独立贴图输出目录：留空使用 USD 同级 Maya_PBR_Textures"
+            "Texture output folder: blank uses Maya_PBR_Textures beside the USD"
         )
         options_layout.addWidget(self.flip_normal_y)
         options_layout.addWidget(self.output_directory)
         layout.addWidget(self.options)
         self.options.hide()
-        self.import_button = QtWidgets.QPushButton("导入 USD 并生成 PBR 材质")
+        self.import_button = QtWidgets.QPushButton("Import USD and Create PBR Materials")
         self.import_button.setObjectName("simpleImportPBR")
         self.import_button.setMinimumHeight(44)
         self.import_button.setStyleSheet(
@@ -119,14 +125,18 @@ class Window(QtWidgets.QDialog):
         )
         self.import_button.clicked.connect(self.load)
         layout.addWidget(self.import_button)
-        self.status = QtWidgets.QLabel("就绪 · Maya 2023，厘米、Y-up")
+        import maya.cmds as cmds
+
+        self.status = QtWidgets.QLabel(
+            "Ready | Maya {}, centimeters, Y-up".format(cmds.about(version=True))
+        )
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         bottom = QtWidgets.QHBoxLayout()
-        self.select_model_button = QtWidgets.QPushButton("选择模型")
-        self.select_material_button = QtWidgets.QPushButton("选择材质")
-        self.sample_button = QtWidgets.QPushButton("PBR 示例")
-        self.advanced_button = QtWidgets.QPushButton("完整工具")
+        self.select_model_button = QtWidgets.QPushButton("Select Geometry")
+        self.select_material_button = QtWidgets.QPushButton("Select Materials")
+        self.sample_button = QtWidgets.QPushButton("PBR Sample")
+        self.advanced_button = QtWidgets.QPushButton("Advanced Tools")
         self.select_model_button.clicked.connect(lambda: self.select(False))
         self.select_material_button.clicked.connect(lambda: self.select(True))
         self.sample_button.clicked.connect(self.sample)
@@ -143,11 +153,13 @@ class Window(QtWidgets.QDialog):
         self.details.setReadOnly(True)
         self.details.setMaximumHeight(140)
         self.details.hide()
-        self.details_button = QtWidgets.QPushButton("查看详情")
+        self.details_button = QtWidgets.QPushButton("Show Details")
         self.details_button.setCheckable(True)
         self.details_button.toggled.connect(self.details.setVisible)
         self.details_button.toggled.connect(
-            lambda checked: self.details_button.setText("收起详情" if checked else "查看详情")
+            lambda checked: self.details_button.setText(
+                "Hide Details" if checked else "Show Details"
+            )
         )
         layout.addWidget(self.details_button, alignment=QtCore.Qt.AlignLeft)
         layout.addWidget(self.details)
@@ -159,14 +171,16 @@ class Window(QtWidgets.QDialog):
         phong = self.material_mode.currentData() == "phong_preview"
         name = "Phong" if phong else "Standard Surface"
         self.heading.setText("USD → " + name)
-        self.import_button.setText("导入 USD 并生成 " + name + " 材质")
+        self.import_button.setText("Import USD and Create " + name + " Materials")
         self.hint.setText(
-            "Phong 预览近似：Roughness 转高光范围；Metallic 控制漫反射与高光颜色，无法与 PBR 完全一致。"
+            "Phong preview: Roughness controls highlight width; Metallic approximates diffuse and specular color. Results differ from PBR."
             if phong
-            else "Metallic / Roughness 使用灰度图；Normal 使用 RGB 法线图。已有 ORM 会自动拆分。"
+            else "Metallic / Roughness use grayscale maps; Normal uses RGB. Authored ORM channels are extracted automatically."
         )
         if self.inspection:
-            self.status.setText("已选择 " + name + "，导入时自动连接贴图；可撤销。")
+            self.status.setText(
+                "Selected " + name + ". Textures will connect on import. Undo is supported."
+            )
 
     def update_buttons(self):
         self.import_button.setEnabled(bool(self.path.text().strip()) and not self.busy)
@@ -191,7 +205,7 @@ class Window(QtWidgets.QDialog):
 
     def toggle_options(self, visible):
         self.options.setVisible(visible)
-        self.more.setText("收起选项" if visible else "更多选项")
+        self.more.setText("Fewer Options" if visible else "More Options")
 
     def path_changed(self):
         self.inspection = None
@@ -201,12 +215,12 @@ class Window(QtWidgets.QDialog):
         self.target.blockSignals(False)
         self.target_row.hide()
         self.target_changed()
-        self.status.setText("已选择文件，导入时会自动检查。")
+        self.status.setText("File selected. It will be checked before import.")
         self.update_buttons()
 
     def browse(self):
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
-            self, "选择 USD", self.path.text(), "USD (*.usd *.usda *.usdc)"
+            self, "Select USD", self.path.text(), "USD (*.usd *.usda *.usdc)"
         )
         if path:
             self.path.setText(path)
@@ -230,16 +244,16 @@ class Window(QtWidgets.QDialog):
                 b["material"] is None or any(s["material"] is None for s in b["subsets"])
                 for b in report["pbr_bindings"]
             ):
-                self.target.addItem("未绑定材质的模型", "__unbound__")
+                self.target.addItem("Geometry without a material binding", "__unbound__")
             if self.target.count() == 0:
-                self.target.addItem("无模型材质", "__unbound__")
+                self.target.addItem("No geometry materials", "__unbound__")
             if current is not None and self.target.findData(current) >= 0:
                 self.target.setCurrentIndex(self.target.findData(current))
             self.target.blockSignals(False)
             self.target_row.setVisible(self.target.count() > 1)
             self.target_changed()
             self.status.setText(
-                "文件已就绪 · {} 个网格，{} 个材质。".format(
+                "Ready | {} meshes, {} materials.".format(
                     report["meshes"], len(report["pbr_materials"])
                 )
             )
@@ -263,14 +277,14 @@ class Window(QtWidgets.QDialog):
             if "texture" in data:
                 texture = data["texture"]
                 field.setPlaceholderText(
-                    "USD："
+                    "USD: "
                     + Path(texture["path"]).name
-                    + (" → 自动拆为独立图" if key in ("roughness", "metallic") else "")
+                    + (" -> extract to a separate map" if key in ("roughness", "metallic") else "")
                 )
                 field.setToolTip(texture["path"])
             else:
-                field.setPlaceholderText("USD 常量／默认值；可选择一张贴图")
-                field.setToolTip("清空手动路径后使用 USD 原值。")
+                field.setPlaceholderText("USD value/default; browse for a texture")
+                field.setToolTip("Clear the manual path to use the original USD value.")
             field.blockSignals(False)
 
     def channel_changed(self, key, text):
@@ -286,7 +300,7 @@ class Window(QtWidgets.QDialog):
             return
         path, _ = QtWidgets.QFileDialog.getOpenFileName(
             self,
-            "选择 " + dict(CHANNELS)[key] + " 贴图",
+            "Select " + dict(CHANNELS)[key] + " Texture",
             self.channel_fields[key].text(),
             "Images (*.png *.jpg *.jpeg)",
         )
@@ -299,7 +313,11 @@ class Window(QtWidgets.QDialog):
         self.busy = True
         mode = self.material_mode.currentData()
         name = "Phong" if mode == "phong_preview" else "Standard Surface"
-        self.status.setText("正在导入并连接 " + name + "；如有首次插件安全提示，请核对后处理。")
+        self.status.setText(
+            "Importing and connecting "
+            + name
+            + ". Review any first-time plugin security prompt in Maya."
+        )
         self.update_buttons()
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         QtWidgets.QApplication.processEvents(QtCore.QEventLoop.ExcludeUserInputEvents)
@@ -313,16 +331,16 @@ class Window(QtWidgets.QDialog):
             )
             self.result = result
             self.status.setText(
-                "完成 · {} 个网格，{} 个 {}；可撤销。".format(
+                "Done | {} meshes, {} {} materials. Undo is supported.".format(
                     result["native_mesh_paths"], len(result["materials"]), name
                 )
             )
-            lines = ["[导入完成] " + result["root"]]
+            lines = ["[Imported] " + result["root"]]
             lines += [
-                "[{}] {}".format(t.get("usage", "贴图"), t["path"]) for t in result["textures"]
+                "[{}] {}".format(t.get("usage", "Texture"), t["path"]) for t in result["textures"]
             ]
-            lines += ["[提示] " + w for w in result["warnings"]]
-            lines += ["生成的独立贴图会保留，供撤销重做及保存后的场景使用。"]
+            lines += ["[Note] " + w for w in result["warnings"]]
+            lines += ["Generated textures are retained for Redo and saved scenes."]
             self.details.setPlainText("\n".join(lines))
             target = self.target.currentData()
             plan = next(
@@ -337,7 +355,7 @@ class Window(QtWidgets.QDialog):
                 for key, field in self.channel_fields.items():
                     texture = plan.get("channel_textures", {}).get(key)
                     if texture and not field.text():
-                        field.setPlaceholderText("已连接：" + Path(texture["path"]).name)
+                        field.setPlaceholderText("Connected: " + Path(texture["path"]).name)
                         field.setToolTip(texture["path"])
         except Exception as error:
             self.error(error)
@@ -347,7 +365,7 @@ class Window(QtWidgets.QDialog):
             self.update_buttons()
 
     def error(self, error):
-        self.status.setText("未完成：" + str(error).splitlines()[0])
+        self.status.setText("Not completed: " + str(error).splitlines()[0])
         self.details.setPlainText(str(error))
         self.details_button.setChecked(True)
 

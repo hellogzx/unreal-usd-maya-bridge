@@ -68,11 +68,14 @@ def _inspect(actors, unreal, options=None):
         skipped_before = len(skipped)
         foliage_type = getattr(unreal, "InstancedFoliageActor", None)
         if foliage_type and isinstance(actor, foliage_type):
-            skip(actor, "植被系统尚未验收，不能当作普通 HISM 导出")
+            skip(
+                actor,
+                "Foliage export has not been validated and cannot be treated as ordinary HISM export",
+            )
             continue
         camera_actor = isinstance(actor, unreal.CameraActor)
         if actor.get_editor_property("hidden") and not camera_actor:
-            skip(actor, "Actor 设置为 Hidden In Game")
+            skip(actor, "Actor is Hidden In Game")
             continue
         components = list(actor.get_components_by_class(unreal.SceneComponent))
         found_mesh = False
@@ -87,21 +90,21 @@ def _inspect(actors, unreal, options=None):
                 # SceneComponent is a non-rendering hierarchy node. Other
                 # component types are reported rather than silently omitted.
                 if kind != "SceneComponent" and not component.get_editor_property("is_editor_only"):
-                    skip(actor, "未支持此组件类型：" + kind, component)
+                    skip(actor, "Unsupported component type: " + kind, component)
                 continue
             found_mesh = True
             mesh = component.get_editor_property("static_mesh")
             reason = None
             if actor.get_editor_property("hidden"):
-                reason = "Actor 设置为 Hidden In Game"
+                reason = "Actor is Hidden In Game"
             elif mesh is None:
-                reason = "组件未指定网格"
+                reason = "Component has no mesh"
             elif component.get_editor_property(
                 "hidden_in_game"
             ) or not component.get_editor_property("visible"):
-                reason = "组件隐藏或不可见"
+                reason = "Component is hidden or not visible"
             elif component.get_editor_property("is_editor_only"):
-                reason = "仅编辑器组件"
+                reason = "Editor-only component"
             if reason:
                 skip(actor, reason, component)
                 continue
@@ -119,13 +122,13 @@ def _inspect(actors, unreal, options=None):
                     )
                 choice = choices[source]
                 if mesh.get_num_triangles(choice["effective_lod"]) <= 0:
-                    raise ValueError("选中的 LOD 没有可导出的三角面。")
+                    raise ValueError("The selected LOD contains no exportable triangles.")
                 forced_lod = int(component.get_editor_property("forced_lod_model"))
                 world = _world_matrix(component.get_world_transform(), unreal)
                 instanced = kind != "StaticMeshComponent"
                 count = component.get_instance_count() if instanced else 1
                 if not count:
-                    skip(actor, "实例组件没有实例", component)
+                    skip(actor, "Instance component contains no instances", component)
                 for index in range(count):
                     instance = index if instanced else None
                     try:
@@ -133,13 +136,13 @@ def _inspect(actors, unreal, options=None):
                         if instanced:
                             local = component.get_instance_transform(index, world_space=False)
                             if local is None:
-                                raise ValueError("无法读取实例变换")
+                                raise ValueError("Could not read the instance transform")
                             # Compose full matrices, retaining shear introduced
                             # by a rotated instance under nonuniform scale.
                             matrix = _world_matrix(local, unreal) * world
                         determinant = matrix.GetDeterminant()
                         if not math.isfinite(determinant) or abs(determinant) < 1e-12:
-                            raise ValueError("零缩放、近奇异或非有限变换")
+                            raise ValueError("Zero-scale, near-singular or non-finite transform")
                         accepted.append(
                             {
                                 "actor": actor,
@@ -157,7 +160,7 @@ def _inspect(actors, unreal, options=None):
             except (ValueError, RuntimeError) as error:
                 skip(actor, str(error), component)
         if not found_mesh and len(skipped) == skipped_before:
-            skip(actor, "没有可导出的静态网格组件")
+            skip(actor, "No exportable static mesh components")
     return accepted, skipped
 
 
@@ -224,10 +227,10 @@ def _ready():
         unreal.StaticMeshExporterUsd
     except (ImportError, AttributeError) as error:
         raise RuntimeError(
-            "请启用 USD Importer 和 Python Editor Script Plugin，然后重启 Unreal。"
+            "Enable USD Importer and Python Editor Script Plugin, then restart Unreal."
         ) from error
     if unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world() is not None:
-        raise RuntimeError("请先停止 Play / Simulate，再检查或导出。")
+        raise RuntimeError("Stop Play / Simulate before checking or exporting.")
 
 
 def collect_actors(scope="selection"):
@@ -239,7 +242,7 @@ def collect_actors(scope="selection"):
         return list(subsystem.get_selected_level_actors())
     if scope == "loaded":
         return list(subsystem.get_all_level_actors())
-    raise ValueError("未知导出范围：" + str(scope))
+    raise ValueError("Unknown export scope: " + str(scope))
 
 
 def inspect_scope(scope="selection", options=None):
@@ -281,7 +284,7 @@ def locate_item(item):
         None,
     )
     if actor is None:
-        raise ValueError("源 Actor 已删除或未加载，请重新检查。")
+        raise ValueError("Source actor was deleted or unloaded. Check the scene again.")
     component = next(
         (
             c
@@ -292,13 +295,13 @@ def locate_item(item):
     )
     index = item.get("instance_index")
     if item.get("component") and component is None:
-        raise ValueError("源组件已变化，请重新检查。")
+        raise ValueError("Source component changed. Check the scene again.")
     origin, extent = actor.get_actor_bounds(False)
     if component is not None:
         world = component.get_world_transform()
         if index is not None:
             if index < 0 or index >= component.get_instance_count():
-                raise ValueError("实例索引已变化，请重新检查。")
+                raise ValueError("Instance index changed. Check the scene again.")
             local = component.get_instance_transform(index, world_space=False)
             origin = world.transform_location(local.translation)
             # A conservative framing size; selection remains the owner Actor.
@@ -381,7 +384,7 @@ def _export_mesh(mesh, path, unreal, use_source_data=False, lod_index=0):
     if not Sdf.CopySpec(
         stage.GetRootLayer(), original, stage.GetRootLayer(), wrapper.GetPath().AppendChild("Mesh")
     ):
-        raise RuntimeError("无法创建兼容 Maya 的网格资源根。")
+        raise RuntimeError("Could not create a Maya-compatible mesh asset root.")
     stage.SetDefaultPrim(wrapper)
     stage.RemovePrim(original)
     stage.GetRootLayer().Save()
@@ -389,7 +392,9 @@ def _export_mesh(mesh, path, unreal, use_source_data=False, lod_index=0):
         with path.open("rb") as stream:
             header = stream.read(16)
         if header[:8] != b"PXR-USDC" or tuple(header[8:11]) > (0, 8, 0):
-            raise RuntimeError("USDC 编码或 Crate 版本不在 Maya 2023 验收范围内，请改用 USDA。")
+            raise RuntimeError(
+                "USDC encoding or Crate version is outside the validated Maya 2023 range. Use USDA instead."
+            )
     return inspect_stage(path)
 
 
@@ -413,13 +418,14 @@ def export_actors(actors, output_parent=None, scope="explicit", progress=None, o
         raise RuntimeError("Stop Play/Simulate before exporting.")
     actors = list(dict.fromkeys(actors))
     if scope not in ("explicit", "selection", "loaded"):
-        raise ValueError("未知导出范围。")
+        raise ValueError("Unknown export scope.")
     accepted, skipped = _inspect(actors, unreal, options)
     cameras, camera_skips = inspect_cameras(actors, unreal, options["include_cameras"])
     skipped += camera_skips
     if not accepted and not cameras:
         raise ValueError(
-            "没有可导出的静态组件、实例或摄影机。" + json.dumps(skipped[:20], ensure_ascii=False)
+            "No exportable static components, instances or cameras."
+            + json.dumps(skipped[:20], ensure_ascii=False)
         )
     if output_parent is None:
         output_parent = (
@@ -468,7 +474,7 @@ def export_actors(actors, output_parent=None, scope="explicit", progress=None, o
                 actual_triangles = sum(m["triangles"] for m in geometry_info["meshes"])
                 if actual_triangles != statistics["assets"][source]["triangles"]:
                     raise RuntimeError(
-                        "导出实际三角面与选定渲染 LOD 不同：{} ({} / {})".format(
+                        "Exported triangle count differs from the selected render LOD: {} ({} / {})".format(
                             source, actual_triangles, statistics["assets"][source]["triangles"]
                         )
                     )
@@ -480,7 +486,7 @@ def export_actors(actors, output_parent=None, scope="explicit", progress=None, o
                     "bytes": (package / relative).stat().st_size,
                     "export_seconds": time.perf_counter() - asset_started,
                 }
-                advance("已导出资源：" + mesh.get_name())
+                advance("Exported asset: " + mesh.get_name())
             actor_id = actor.get_path_name()
             info = _placement_info(item)
             suffix = hashlib.sha256(info["id"].encode("utf-8")).hexdigest()[:12]
@@ -512,14 +518,14 @@ def export_actors(actors, output_parent=None, scope="explicit", progress=None, o
                     else None
                 ),
             }
-            advance("已写入摆放：" + actor.get_actor_label())
+            advance("Wrote placement: " + actor.get_actor_label())
         write_cameras(stage, cameras)
         for camera in cameras:
             actor_records.setdefault(
                 camera["actor"],
                 {"actor": camera["actor"], "label": camera["label"], "parent_actor": None},
             )
-        advance("已写入 {} 个静态摄影机快照".format(len(cameras)))
+        advance("Wrote {} static camera snapshots".format(len(cameras)))
         stage.GetRootLayer().Save()
         inspection = (
             inspect_stage(package / "scene.usda")
@@ -528,7 +534,7 @@ def export_actors(actors, output_parent=None, scope="explicit", progress=None, o
         )
         if len(inspection["meshes"]) != len(accepted):
             raise RuntimeError("USD mesh count does not match the accepted actor count.")
-        advance("场景几何和引用检查通过")
+        advance("Scene geometry and references validated")
         files = {
             path.relative_to(package).as_posix(): sha256_file(path)
             for path in package.rglob("*")
@@ -571,12 +577,16 @@ def export_actors(actors, output_parent=None, scope="explicit", progress=None, o
         }
         payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
         if len(payload.encode("utf-8")) > 16 * 1024 * 1024:
-            raise ValueError("来源报告超过 16 MiB 支持范围，请缩小导出范围或分批导出。")
+            raise ValueError(
+                "Source report exceeds the supported 16 MiB limit. Reduce the export scope or export in batches."
+            )
         (package / "usd_manifest.json").write_text(payload, encoding="utf-8")
-        advance("交付包完成")
+        advance("Delivery package complete")
     except Exception as error:
         (package / "EXPORT_FAILED.txt").write_text(str(error), encoding="utf-8")
-        raise RuntimeError("USD 导出未完成，诊断目录：{}\n{}".format(package, error)) from error
+        raise RuntimeError(
+            "USD export did not complete. Diagnostic folder: {}\n{}".format(package, error)
+        ) from error
     for skipped_actor in skipped:
         unreal.log_warning(
             "Skipped {}: {}".format(skipped_actor["label"], "; ".join(skipped_actor["reasons"]))
@@ -604,7 +614,7 @@ def install_menu():
     menu = menus.extend_menu("LevelEditor.MainMenu.Tools")
     menu.add_section("UEToMayaUSD", "UE to Maya - USD Previs")
     entry = unreal.ToolMenuEntry(name="UEToMayaUSD.Export", type=unreal.MultiBlockType.MENU_ENTRY)
-    entry.set_label("UE → Maya USD · 导出面板")
+    entry.set_label("UE -> Maya USD | Export Panel")
     entry.set_string_command(
         unreal.ToolMenuStringCommandType.PYTHON,
         "",

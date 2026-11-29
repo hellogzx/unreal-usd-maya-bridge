@@ -161,7 +161,7 @@ def run():
     assert core._uuids() == baseline
     window.channel_fields["normal"].setText(str(RUNTIME / "absent.png"))
     window.import_button.click()
-    assert "找不到" in window.details.toPlainText() and core._uuids() == baseline
+    assert "Missing" in window.details.toPlainText() and core._uuids() == baseline
     window.channel_fields["normal"].setText(str(maps["normal"]))
     stage.GetPrimAtPath("/Demo/Card").RemoveProperty("primvars:st")
     stage.GetRootLayer().Save()

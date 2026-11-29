@@ -57,6 +57,37 @@ def validate(directory):
     return {"status": "passed-for-current-source", "reports": reports}
 
 
+def validate_interactive(filename):
+    """Keep interactive evidence distinct from the standalone acceptance suites."""
+    if filename is None:
+        return {"status": "not-run-for-this-build"}
+    report = json.loads(Path(filename).read_text(encoding="utf-8"))
+    expected = {
+        path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for folder in ("usd_scene_tool", "ue_maya_bridge")
+        for path in (ROOT / folder).glob("*.py")
+    }
+    if report.get("passed") is not True or report.get("version") != version():
+        raise RuntimeError("Interactive Maya acceptance did not pass for this version")
+    if report.get("source_sha256") != expected:
+        raise RuntimeError("Interactive Maya acceptance is stale")
+    checks = report.get("checks")
+    if (
+        not isinstance(checks, dict)
+        or not checks
+        or any(value is not True for value in checks.values())
+    ):
+        raise RuntimeError("Interactive Maya acceptance has incomplete checks")
+    return {
+        "status": "passed-for-current-source",
+        "report": {
+            key: report[key]
+            for key in ("version", "environment", "test_mode", "checks", "undo_plugin_version")
+            if key in report
+        },
+    }
+
+
 def payload(workflow):
     paths = list((ROOT / "usd_scene_tool").glob("*.py"))
     paths += [
@@ -70,6 +101,7 @@ def payload(workflow):
             "install_usd_tool.py",
             "README.md",
             "README_EN.md",
+            "README_ZH.md",
             "LICENSE",
             "CHANGELOG.md",
             "THIRD_PARTY_NOTICES.md",
@@ -84,7 +116,7 @@ def payload(workflow):
     return sorted(set(paths))
 
 
-def build(validation_directory=None):
+def build(validation_directory=None, interactive_report=None):
     from check_repository import check
 
     check()
@@ -94,6 +126,7 @@ def build(validation_directory=None):
         check=True,
     )
     validation = validate(validation_directory)
+    interactive = validate_interactive(interactive_report)
     output = ROOT / "dist"
     output.mkdir(exist_ok=True)
     archives = []
@@ -108,11 +141,13 @@ def build(validation_directory=None):
             "unreal_exporter_version": "0.5.0",
             "includes_unreal_exporter": workflow,
             "maya_validation": validation,
+            "maya_interactive_validation": interactive,
             "source_sha256": {
                 name: hashlib.sha256(data).hexdigest() for name, data in content.items()
             },
             "limitations": [
-                "Maya 2023 / Windows is the tested runtime; other hosts are not certified.",
+                "Windows: Maya 2023 standalone and Maya 2024 interactive acceptance have different scopes; see docs/VALIDATION.md.",
+                "Maya 2024 isolated recovery and save/reopen have not been validated on this installation.",
                 "Static UsdPreviewSurface metal/rough with st UV and repeat only.",
                 "Phong uses preview approximations, not equivalent PBR shading.",
                 "Isolated native recovery may expand shared instances.",
@@ -147,5 +182,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--validation-dir", type=Path, help="Current-source Maya acceptance report directory"
     )
+    parser.add_argument(
+        "--interactive-report", type=Path, help="Current-source interactive Maya report JSON"
+    )
     arguments = parser.parse_args()
-    build(arguments.validation_dir)
+    build(arguments.validation_dir, arguments.interactive_report)

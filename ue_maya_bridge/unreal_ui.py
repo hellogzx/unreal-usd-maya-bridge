@@ -40,21 +40,21 @@ class Window:
         )
         ttk.Label(
             frame,
-            text="静态组件 / Blueprint / ISM / HISM · 厘米 / Y-up · 可选渲染 LOD / Nanite 代理",
+            text="Static components / Blueprints / ISM / HISM | Centimeters / Y-up | Render LOD / Nanite proxy options",
         ).pack(anchor="w", pady=(6, 12))
         self.scope = tk.StringVar(self.root, "selection")
         scopes = ttk.Frame(frame)
         scopes.pack(fill="x")
         self.selected_radio = ttk.Radiobutton(
             scopes,
-            text="选中对象",
+            text="Selected Objects",
             variable=self.scope,
             value="selection",
             command=self.scope_changed,
         )
         self.loaded_radio = ttk.Radiobutton(
             scopes,
-            text="当前已加载场景",
+            text="Currently Loaded Scene",
             variable=self.scope,
             value="loaded",
             command=self.scope_changed,
@@ -63,36 +63,40 @@ class Window:
         self.loaded_radio.pack(side="left")
         ttk.Label(
             frame,
-            text="不自动展开子对象；已加载场景不包含未加载的区块、流送关卡或数据层。",
+            text="Child actors are not expanded automatically. Loaded-scene scope excludes unloaded cells, streaming levels and data layers.",
             wraplength=790,
         ).pack(anchor="w", pady=(6, 12))
-        quality = ttk.LabelFrame(frame, text="模型精度与几何格式", padding=8)
+        quality = ttk.LabelFrame(frame, text="Geometry Detail and File Format", padding=8)
         quality.pack(fill="x", pady=(0, 10))
         self.nanite = tk.BooleanVar(self.root, False)
         self.nanite_check = ttk.Checkbutton(
-            quality, text="允许 Nanite 快速代理（近似外形，非完整源网格）", variable=self.nanite
+            quality,
+            text="Allow fast Nanite proxies (approximate shape, not full source geometry)",
+            variable=self.nanite,
         )
         self.nanite_check.grid(row=0, column=0, columnspan=6, sticky="w", pady=(0, 6))
         self.include_cameras = tk.BooleanVar(self.root, True)
         self.camera_check = ttk.Checkbutton(
-            quality, text="包含静态摄影机（当前已求值状态）", variable=self.include_cameras
+            quality,
+            text="Include static cameras (currently evaluated state)",
+            variable=self.include_cameras,
         )
         self.camera_check.grid(row=1, column=0, columnspan=6, sticky="w", pady=(0, 6))
-        ttk.Label(quality, text="渲染 LOD：").grid(row=2, column=0, sticky="w")
+        ttk.Label(quality, text="Render LOD:").grid(row=2, column=0, sticky="w")
         self.lod = tk.StringVar(self.root, "0")
         self.lod_spin = ttk.Spinbox(quality, from_=0, to=7, textvariable=self.lod, width=5)
         self.lod_spin.grid(row=2, column=1, sticky="w")
-        ttk.Label(quality, text="缺少该 LOD：").grid(row=2, column=2, padx=(12, 0))
-        self.missing_lod = tk.StringVar(self.root, "跳过该资源")
+        ttk.Label(quality, text="Missing LOD:").grid(row=2, column=2, padx=(12, 0))
+        self.missing_lod = tk.StringVar(self.root, "Skip asset")
         self.missing_combo = ttk.Combobox(
             quality,
             textvariable=self.missing_lod,
-            values=("跳过该资源", "退回 LOD0"),
+            values=("Skip asset", "Fall back to LOD0"),
             state="readonly",
             width=13,
         )
         self.missing_combo.grid(row=2, column=3)
-        ttk.Label(quality, text="资源格式：").grid(row=2, column=4, padx=(12, 0))
+        ttk.Label(quality, text="Asset Format:").grid(row=2, column=4, padx=(12, 0))
         self.asset_format = tk.StringVar(self.root, "USDC")
         self.format_combo = ttk.Combobox(
             quality,
@@ -104,12 +108,12 @@ class Window:
         self.format_combo.grid(row=2, column=5)
         ttk.Label(
             quality,
-            text="使用工具指定的 LOD，不跟随视距或组件强制 LOD；不会生成 LOD 或修改资产。",
+            text="Use the selected LOD, independent of view distance or forced component LOD. Assets are not modified and no LODs are generated.",
             wraplength=820,
         ).grid(row=3, column=0, columnspan=6, sticky="w", pady=(6, 0))
         row = ttk.Frame(frame)
         row.pack(fill="x")
-        ttk.Label(row, text="输出目录：").pack(side="left")
+        ttk.Label(row, text="Output Folder:").pack(side="left")
         default = (
             Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()))
             / "UEToMayaUSD"
@@ -117,26 +121,30 @@ class Window:
         self.output = tk.StringVar(self.root, str(default))
         self.path_entry = ttk.Entry(row, textvariable=self.output)
         self.path_entry.pack(side="left", fill="x", expand=True)
-        self.browse_button = ttk.Button(row, text="浏览…", command=self.browse)
+        self.browse_button = ttk.Button(row, text="Browse...", command=self.browse)
         self.browse_button.pack(side="left", padx=(8, 0))
         actions = ttk.Frame(frame)
         actions.pack(fill="x", pady=12)
-        self.check_button = ttk.Button(actions, text="检查当前范围", command=self.check)
-        self.export_button = ttk.Button(actions, text="导出 USD 包", command=self.export)
+        self.check_button = ttk.Button(actions, text="Check Current Scope", command=self.check)
+        self.export_button = ttk.Button(actions, text="Export USD Package", command=self.export)
         self.check_button.pack(side="left")
         self.export_button.pack(side="left", padx=8)
         self.locate_button = ttk.Button(
-            actions, text="定位列表项", command=self.locate, state="disabled"
+            actions, text="Locate Selected Row", command=self.locate, state="disabled"
         )
         self.locate_button.pack(side="left", padx=8)
-        self.summary = tk.StringVar(self.root, "等待检查 · 导出前会重新读取当前范围")
+        self.summary = tk.StringVar(
+            self.root, "Ready to check | Export will read the current scope again"
+        )
         ttk.Label(frame, textvariable=self.summary, wraplength=800).pack(anchor="w", pady=(0, 8))
         columns = ("label", "type", "status", "reason")
         table_frame = ttk.Frame(frame)
         table_frame.pack(fill="both", expand=True)
         self.table = ttk.Treeview(table_frame, columns=columns, show="headings", height=8)
         for name, label, width in zip(
-            columns, ("Actor / 组件 / 实例", "类型", "状态", "说明"), (240, 160, 85, 310)
+            columns,
+            ("Actor / Component / Instance", "Type", "Status", "Details"),
+            (240, 160, 85, 310),
         ):
             self.table.heading(name, text=label)
             self.table.column(name, width=width, minwidth=60, stretch=True)
@@ -149,24 +157,27 @@ class Window:
         table_frame.rowconfigure(0, weight=1)
         table_frame.columnconfigure(0, weight=1)
         self.table.bind("<<TreeviewSelect>>", self.describe_row)
-        self.row_detail = tk.StringVar(self.root, "选中列表行可查看完整来源或跳过原因。")
+        self.row_detail = tk.StringVar(
+            self.root, "Select a row to view full source information or skip reasons."
+        )
         ttk.Label(frame, textvariable=self.row_detail, wraplength=790).pack(anchor="w", pady=8)
         self.bar = ttk.Progressbar(frame, mode="determinate")
         self.bar.pack(fill="x")
-        self.status = tk.StringVar(self.root, "就绪")
+        self.status = tk.StringVar(self.root, "Ready")
         ttk.Label(frame, textvariable=self.status, wraplength=790).pack(anchor="w", pady=8)
         self.result_path = tk.StringVar(
-            self.root, "导出后在 Maya 中打开 scene.usda；移动时保留整个文件夹。"
+            self.root,
+            "Open scene.usda in Maya after export. Keep the complete folder when moving it.",
         )
         self.result_entry = ttk.Entry(frame, textvariable=self.result_path, state="readonly")
         self.result_entry.pack(fill="x")
         result_actions = ttk.Frame(frame)
         result_actions.pack(fill="x", pady=(8, 0))
         self.open_button = ttk.Button(
-            result_actions, text="打开输出文件夹", command=self.open_folder, state="disabled"
+            result_actions, text="Open Output Folder", command=self.open_folder, state="disabled"
         )
         self.copy_button = ttk.Button(
-            result_actions, text="复制根 USD 路径", command=self.copy_path, state="disabled"
+            result_actions, text="Copy Root USD Path", command=self.copy_path, state="disabled"
         )
         self.open_button.pack(side="left")
         self.copy_button.pack(side="left", padx=8)
@@ -186,7 +197,7 @@ class Window:
             {
                 "nanite_mode": "proxy" if self.nanite.get() else "skip",
                 "lod_index": int(self.lod.get()),
-                "missing_lod": "lod0" if self.missing_lod.get() == "退回 LOD0" else "skip",
+                "missing_lod": "lod0" if self.missing_lod.get() == "Fall back to LOD0" else "skip",
                 "asset_format": self.asset_format.get().lower(),
                 "include_cameras": self.include_cameras.get(),
             }
@@ -200,14 +211,14 @@ class Window:
                 item["actor"],
                 item.get("component") or "",
                 (
-                    " · 实例 {}".format(item["instance_index"])
+                    " | Instance {}".format(item["instance_index"])
                     if item.get("instance_index") is not None
                     else ""
                 ),
             )
             if "mesh" in item and self.inspection:
                 stat = self.inspection["statistics"]["assets"][item["mesh"]]
-                detail += "\n{} · {} · {:,} 三角面 / {} 个 LOD".format(
+                detail += "\n{} | {} | {:,} triangles / {} LODs".format(
                     item["mesh"],
                     choice_label(item["geometry_choice"]),
                     stat["triangles"],
@@ -215,12 +226,14 @@ class Window:
                 )
                 forced = item.get("component_forced_lod", 0)
                 if forced and forced - 1 != item["geometry_choice"]["effective_lod"]:
-                    detail += "\n组件强制 LOD{}，本次按工具设置覆盖。".format(forced - 1)
+                    detail += "\nComponent forces LOD{}. This export overrides it with the tool setting.".format(
+                        forced - 1
+                    )
             if item.get("reasons"):
-                detail += "\n" + "；".join(item["reasons"])
+                detail += "\n" + "; ".join(item["reasons"])
             if "focal_length_mm" in item:
                 hint = item["frame_hint"]
-                detail += "\n摄影机 {:.4g} mm · 有效画幅 {:.4g} × {:.4g} mm · 建议 {} × {}".format(
+                detail += "\nCamera {:.4g} mm | Effective aperture {:.4g} x {:.4g} mm | Suggested {} x {}".format(
                     item["focal_length_mm"],
                     item["aperture_width_mm"],
                     item["aperture_height_mm"],
@@ -236,7 +249,9 @@ class Window:
         try:
             item = self.rows[self.table.selection()[0]]
             result = unreal_usd.locate_item(item)
-            self.status.set("已定位目标；当前选区已改变。选中对象模式会按新选区导出。")
+            self.status.set(
+                "Target located. The editor selection changed; Selected Objects mode will export the new selection."
+            )
             return result
         except Exception as error:
             self.fail(error)
@@ -246,12 +261,12 @@ class Window:
         self.table.delete(*self.table.get_children())
         self.rows.clear()
         self.locate_button.configure(state="disabled")
-        self.summary.set("范围已更改，请重新检查；导出也会重新读取。")
+        self.summary.set("Scope changed. Check again; export also reads the current scope again.")
 
     def browse(self):
         directory = filedialog.askdirectory(
             parent=self.root,
-            title="选择 USD 包保存目录",
+            title="Select USD Package Output Folder",
             initialdir=self.output.get(),
             mustexist=False,
         )
@@ -296,15 +311,17 @@ class Window:
                 values=(
                     label,
                     item["type"],
-                    "代理" if item["geometry_choice"]["nanite"] else "可导出",
+                    "Proxy" if item["geometry_choice"]["nanite"] else "Ready",
                     choice_label(item["geometry_choice"]),
                 ),
             )
             self.rows[row] = item
         for item in report["skipped"][:1000]:
-            reason = "；".join(item["reasons"])
+            reason = "; ".join(item["reasons"])
             row = self.table.insert(
-                "", "end", values=(item["label"], item.get("type", "不支持"), "跳过", reason)
+                "",
+                "end",
+                values=(item["label"], item.get("type", "Unsupported"), "Skipped", reason),
             )
             self.rows[row] = item
         for item in report.get("cameras", [])[:1000]:
@@ -314,14 +331,14 @@ class Window:
                 values=(
                     item["label"],
                     item["camera_type"],
-                    "摄影机",
+                    "Camera",
                     "{:.4g} mm / {:.4g}:1".format(item["focal_length_mm"], item["aspect_ratio"]),
                 ),
             )
             self.rows[row] = item
         stats = report["statistics"]
         self.summary.set(
-            "扫描 {} Actor · 导出 {} Actor / {} 网格组件 / {} 摆放 · 实例 {} · 唯一资源 {} · 跳过项 {}\n所选几何三角面：唯一 {:,} / 全部摆放等效 {:,} · Nanite 代理 {} 摆放 / LOD 回退 {} 资源 · 摄影机 {}".format(
+            "Scanned {} actors | Export {} actors / {} mesh components / {} placements | Instances {} | Unique assets {} | Skipped items {}\nSelected geometry triangles: unique {:,} / all placements equivalent {:,} | Nanite proxy placements {} / LOD fallback assets {} | Cameras {}".format(
                 report["scanned"],
                 report["actor_count"],
                 report["component_count"],
@@ -338,13 +355,13 @@ class Window:
         )
         if stats["placed_triangles"] > 10_000_000:
             self.row_detail.set(
-                "场景摆放后的等效三角面超过一千万；建议先使用 USD Stage，并检查实际内存与视口表现。"
+                "Placed geometry exceeds ten million equivalent triangles. Start with USD Stage mode and check actual memory use and viewport performance."
             )
 
     def fail(self, error):
         import unreal
 
-        self.status.set("未完成：" + str(error))
+        self.status.set("Not completed: " + str(error))
         unreal.log_error("UE → Maya USD: " + str(error))
 
     def check(self):
@@ -355,9 +372,9 @@ class Window:
         try:
             self.display(unreal_usd.inspect_scope(self.scope.get(), self.read_options()))
             self.status.set(
-                "检查完成。"
+                "Check complete."
                 if self.inspection["accepted_count"] or self.inspection.get("camera_count")
-                else "没有可导出的对象，请查看范围及跳过原因。"
+                else "No exportable objects. Review the scope and skip reasons."
             )
         except Exception as error:
             self.fail(error)
@@ -374,12 +391,12 @@ class Window:
         if self.busy:
             return
         self.package = None
-        self.result_path.set("正在导出；成功后显示新的根 USD 路径。")
+        self.result_path.set("Exporting. The new root USD path will appear after success.")
         self.bar.configure(value=0)
         self.set_busy(True)
         try:
             if not self.output.get().strip():
-                raise ValueError("请选择输出目录。")
+                raise ValueError("Select an output folder.")
             options = self.read_options()
             report = unreal_usd.inspect_scope(self.scope.get(), options)
             self.display(report)
@@ -390,8 +407,8 @@ class Window:
             self.package = folder
             self.result_path.set(str(Path(folder) / "scene.usda"))
             self.status.set(
-                "{}：{} Actor / {} 摆放 / {} 资源 / {} 摄影机，跳过项 {} · USD {:.2f} MB / {:.2f} 秒。".format(
-                    "部分完成" if manifest["skipped"] else "导出完成",
+                "{}: {} actors / {} placements / {} assets / {} cameras, {} skipped items | USD {:.2f} MB / {:.2f} seconds.".format(
+                    "Partially Complete" if manifest["skipped"] else "Export Complete",
                     len(manifest["actors"]),
                     len(manifest["placements"]),
                     len(manifest["assets"]),
@@ -402,7 +419,9 @@ class Window:
                 )
             )
         except Exception as error:
-            self.result_path.set("本次导出未完成；诊断信息请查看 Unreal Output Log 或失败目录。")
+            self.result_path.set(
+                "Export did not complete. See Unreal Output Log or the failed output folder for diagnostics."
+            )
             self.fail(error)
         finally:
             self.set_busy(False)
@@ -453,5 +472,5 @@ def show():
             _WINDOW.root.winfo_id(), unreal.SlateParentWindowSearchMethod.MAIN_WINDOW
         )
     except Exception as error:
-        unreal.log_warning("USD 面板以独立窗口显示：" + str(error))
+        unreal.log_warning("The USD panel is displayed in a separate window: " + str(error))
     return _WINDOW

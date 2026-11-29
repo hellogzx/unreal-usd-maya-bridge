@@ -1,20 +1,24 @@
 # Unreal USD Maya Bridge
 
-[中文](README.md) · Maya receiver **v0.9.2** · Unreal exporter **v0.5.0**
+[中文](README_ZH.md) · Maya receiver **v0.11.0 English Edition** · Unreal exporter **v0.5.0**
 
 A file-based static-scene previs workflow from Unreal through USD to Maya.
 The Maya tool also works independently: import a supported USD and reconstruct
 Standard Surface or editable preview Phong materials with four separate maps.
 
+The tool UI, inspection messages and errors are in English. See the
+[English installation and user guide](docs/QUICK_START_EN.md).
+
 ## Quick start
 
 1. Download a Maya release ZIP or the repository and keep the complete folder.
-2. In Maya 2023, drag `launch_usd_pbr_simple.py` into a viewport.
-3. Select a USD, choose Standard Surface or Phong, and click Import.
+2. In Maya 2023 / 2024, drag `launch_usd_pbr_simple.py` into a viewport.
+3. Click **Browse USD...**, select Standard Surface or Phong under **Convert To**,
+   and click **Import USD and Create Standard Surface Materials** (or Phong Materials).
 4. Leave the four map fields empty to use the USD's authored material.
 5. Select the result, press **F** in the viewport to frame it, and **6** to show textures.
 
-`PBR 示例` selects a bundled synthetic test scene without importing it.
+**PBR Sample** selects a bundled synthetic test scene without importing it.
 The optional `install_usd_tool.py` creates a dedicated shelf button.
 No MCP server, AI service, API key, or pip installation is needed at runtime.
 
@@ -34,6 +38,9 @@ not a physically equivalent PBR shader.
 ## Supported scope
 
 - Tested Maya runtime: Windows, Maya 2023, Maya USD 0.16.0, USD SDK 0.21.11.
+- Maya 2024 / Maya USD 0.22.0 / USD SDK 0.22.11 passed interactive import,
+  four-map Standard Surface/Phong, scale, camera and Undo/Redo checks. The isolated
+  reader remains unverified: this installation's mayapy crashes before loading the tool.
 - Static geometry, placement, supported perspective cameras and material bindings.
 - Centimeters, Y-up, static UsdPreviewSurface metal/rough materials, st UV, repeat wrap.
 - The Unreal exporter has prior local UE 5.8.4 acceptance; it exports static gray
