@@ -68,7 +68,7 @@ class LoadCommand(om.MPxCommand):
 
 
 def initializePlugin(plugin):
-    om.MFnPlugin(plugin, "USD Scene Material Tool", "0.9.2", "Any").registerCommand(
+    om.MFnPlugin(plugin, "USD Scene Material Tool", "0.11.0", "Any").registerCommand(
         LoadCommand.NAME, LoadCommand.creator
     )
 

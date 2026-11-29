@@ -1,6 +1,6 @@
-"""USD scene and material tool for Maya 2023."""
+"""USD scene and material tool for Maya 2023 and 2024."""
 
-__version__ = "0.9.2"
+__version__ = "0.11.0"
 
 
 def show():

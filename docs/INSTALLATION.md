@@ -1,9 +1,14 @@
 # 安装
 
+v0.11.0 工具已改为英文，按钮名称与操作步骤见 [English Quick Start](QUICK_START_EN.md)。
+
 ## 环境
 
 已验证 Windows / Maya 2023 / Maya USD 0.16.0，使用 Maya 自带 Python 3.9、
-PySide2 和 USD SDK。其他 Maya 年份未验收，工具会明确拒绝。
+PySide2 和 USD SDK。v0.10.0 同时允许 Maya 2024，界面显示实际宿主年份；
+2024 / Maya USD 0.22.0 已通过交互导入、四贴图、两种材质和撤销重做验收，
+独立兼容读取仍未验收，详见 [验证范围](VALIDATION.md)。
+其他 Maya 年份会明确拒绝。
 
 安装的是 Python 工具目录，不是需要编译的 `.mll`。无需安装 pip 依赖或 MCP。
 

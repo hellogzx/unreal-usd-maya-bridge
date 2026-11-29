@@ -66,7 +66,7 @@ def onMayaDroppedPythonFile(*args):
         import usd_scene_tool
 
         window = usd_scene_tool.show()
-        cmds.warning("USD 工具窗口已打开，但 Shelf 安装未完成：" + str(exc))
+        cmds.warning("The USD tool is open, but Shelf installation did not complete: " + str(exc))
         return window
 
 

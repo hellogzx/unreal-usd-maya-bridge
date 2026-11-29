@@ -4,6 +4,19 @@ import re
 
 TARGET_UNREAL = "5.8.4"
 TARGET_MAYA = "2023"
+SUPPORTED_MAYA = ("2023", "2024")
+
+
+def require_supported_maya(actual):
+    """Accept supported release years and their point updates only."""
+    match = re.match(r"^(\d{4})(?=$|[.\s])", str(actual))
+    if match is None or match.group(1) not in SUPPORTED_MAYA:
+        raise ValueError(
+            "Supported Maya versions: {}; current version: {}.".format(
+                " / ".join(SUPPORTED_MAYA), actual
+            )
+        )
+    return match.group(1)
 
 
 def require_unreal_version(actual, expected=TARGET_UNREAL):
